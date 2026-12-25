@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rankings at any date | BT Cycling</title>
+<meta name="description" content="The top 10 professional cyclists at any date since 1946, overall and by discipline.">
+<meta property="og:title" content="Rankings at any date | BT Cycling">
+<meta property="og:description" content="The top 10 professional cyclists at any date since 1946, overall and by discipline.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f4f6f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1012" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f5c842'/%3E%3Cpath d='M4 25 12 11l5 8 4-6 7 12z' fill='%2315191c'/%3E%3C/svg%3E">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="modulepreload" href="assets/common.js">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html">
+      <svg viewBox="0 0 30 22" aria-hidden="true"><path d="M0 22 10 4l6 10 5-7 9 15z" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/></svg>
+      BT Cycling</a>
+    <nav class="nav" aria-label="Main">
+      <a href="rankings.html" aria-current="page">Rankings</a>
+      <a href="riders.html">Riders</a>
+      <a href="compare.html">Compare</a>
+      <a href="all-time.html">All-time</a>
+      <a href="model.html">How it works</a>
+    </nav>
+    <button class="tool" id="find" type="button" aria-label="Find a rider">
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg>
+      <span class="label">Find a rider</span> <kbd>/</kbd></button>
+    <button class="tool" id="theme" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 1.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+  <div class="page-head">
+    <h1>Rankings</h1>
+    <p class="lede">The top 10 at any point since 1946. Only riders who raced in the discipline during the previous 12 months are ranked.</p>
+  </div>
+  <section class="section tight stack">
+    <div class="chips" id="tracks" role="group" aria-label="Discipline"></div>
+    <div class="panel stack">
+      <div class="controls">
+        <div class="seg" id="metric" role="group" aria-label="Ranking method"></div>
+        <label>Year <select id="year"></select></label>
+        <div class="seg" role="group" aria-label="Move in time">
+          <button type="button" id="prev">Earlier</button><button type="button" id="next">Later</button><button type="button" id="now">Latest</button>
+        </div>
+      </div>
+      <div>
+        <label class="sr" for="time">Date</label>
+        <input type="range" id="time" min="0" max="0" value="0">
+        <div class="row-head"><h2 id="date" aria-live="polite">&nbsp;</h2><span class="muted" id="race"></span></div>
+      </div>
+      <div id="list" class="holder" style="min-height:560px"></div>
+    </div>
+  </section>
+</div>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span id="asof"></span>
+    <span>Race results from ProCyclingStats and, since August 2026, <a href="https://en.wikipedia.org/wiki/2026_UCI_World_Tour">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Independent project, not affiliated.</span>
+  </div>
+</footer>
+<noscript><p class="wrap">This site needs JavaScript to load the ratings.</p></noscript>
+<script type="module">
+import { $, h, TRACKS, getTop, getHome, riderLink, riderUrl, trackChips, metricToggle, setQuery,
+         num, fmtDate, score, fail } from './assets/common.js';
+
+const q = new URLSearchParams(location.search);
+let track = TRACKS[q.get('d')] ? q.get('d') : 'ALL';
+let metric = q.get('m') === 'safe' ? 'safe' : 'normal';
+let date = /^\d{4}-\d\d-\d\d$/.test(q.get('t')) ? q.get('t') : null;   // null = latest
+let data, at = 0, call = 0;
+
+const rows = i => (metric === 'safe' ? data.weeks[i][3] : data.weeks[i][2])
+  .map(([id, e, s, races]) => ({ id, name: data.names[id], e, s, races }));
+// Last ranking on or before `iso`
+function find(iso) {
+  let a = 0, b = data.weeks.length - 1;
+  while (a < b) { const m = (a + b + 1) >> 1; if (data.weeks[m][0] <= iso) a = m; else b = m - 1; }
+  return a;
+}
+
+function draw() {
+  const [iso, race] = data.weeks[at], list = rows(at), last = at === data.weeks.length - 1;
+  $('#time').value = at;
+  $('#time').setAttribute('aria-valuetext', fmtDate(iso));
+  $('#date').textContent = fmtDate(iso);
+  $('#race').textContent = 'After ' + race;
+  $('#year').value = iso.slice(0, 4);
+  $('#prev').disabled = at === 0; $('#next').disabled = $('#now').disabled = last;
+  const yearAgo = `${+iso.slice(0, 4) - 1}${iso.slice(4)}`;
+  const before = data.weeks[0][0] <= yearAgo ? rows(find(yearAgo)).map(r => r.id) : null;
+  const move = (id, i) => {
+    if (!before) return '';
+    const j = before.indexOf(id);
+    return j < 0 ? 'Outside top 10' : j === i ? 'Same' : j > i ? `Up ${j - i}` : `Down ${i - j}`;
+  };
+  $('#list').classList.remove('busy');
+  $('#list').replaceChildren(list.length
+    ? h('div', { class: 'scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, h('span', { class: 'sr' }, 'Rank')), h('th', {}, 'Rider'),
+          h('th', { class: 'hide-s' }, 'A year earlier'), h('th', { class: 'r hide-s' }, 'Races so far'),
+          h('th', { class: 'r hide-s' }, 'Uncertainty'), h('th', { class: 'r' }, metric === 'safe' ? 'Cautious rating' : 'Rating'))),
+        h('tbody', {}, list.map((r, i) => h('tr', { class: i ? null : 'first' },
+          h('td', { class: 'rank' }, h('span', {}, String(i + 1))), h('td', {}, riderLink(r.name)),
+          h('td', { class: 'muted hide-s' }, move(r.id, i)), h('td', { class: 'r muted hide-s' }, num(r.races)),
+          h('td', { class: 'r muted hide-s' }, '± ' + num(r.s)), h('td', { class: 'r rating' }, num(score(r, metric))))))))
+    : h('p', { class: 'muted' }, 'No rider had enough races in this discipline yet. Pick a later date.'),
+    list.length ? h('p', { style: 'margin-top:18px' }, h('a', { class: 'btn quiet',
+      href: riderUrl(...list.slice(0, 5).map(r => r.name)) + `&d=${track}` }, 'Chart the top five')) : '');
+  setQuery({ d: track, m: metric === 'safe' ? 'safe' : null, t: last ? null : iso });
+}
+function go(i) {
+  at = Math.max(0, Math.min(data.weeks.length - 1, i));
+  date = at === data.weeks.length - 1 ? null : data.weeks[at][0];
+  draw();
+}
+
+async function open() {
+  const mine = ++call;
+  $('#list').classList.add('busy');
+  try {
+    const next = await getTop(track);
+    if (mine !== call) return;
+    data = next;
+    $('#time').max = data.weeks.length - 1;
+    const first = +data.weeks[0][0].slice(0, 4), last = +data.weeks.at(-1)[0].slice(0, 4);
+    const have = new Set(data.weeks.map(w => +w[0].slice(0, 4)));
+    $('#year').replaceChildren(...Array.from({ length: last - first + 1 }, (_, i) => last - i)
+      .filter(y => have.has(y)).map(y => h('option', {}, String(y))));
+    at = date ? find(date) : data.weeks.length - 1;
+    draw();
+  } catch (err) { if (mine === call) fail($('#list'), err); }
+}
+
+trackChips($('#tracks'), track, t => { track = t; open(); });
+metricToggle($('#metric'), metric, m => { metric = m; if (data) draw(); });
+$('#time').addEventListener('input', e => data && go(+e.target.value));
+$('#prev').addEventListener('click', () => data && go(at - 1));
+$('#next').addEventListener('click', () => data && go(at + 1));
+$('#now').addEventListener('click', () => data && go(Infinity));
+$('#year').addEventListener('change', e => go(find(e.target.value + '-12-31')));
+open();
+</script>
+</body>
+</html>

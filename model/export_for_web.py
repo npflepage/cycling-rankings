@@ -1,26 +1,8 @@
 """
-Time-Aware Bradley-Terry export for the static GitHub Pages site.
+Time-Aware Bradley-Terry export for the static site.
 
-Runs the same engine as `Cycling_BT_TimeAware.ipynb` and writes 4 JSON files
-under ../docs/outputs/ that the landing page consumes:
-
-  - meta.json               stats bar, last update, race count, tracks, params
-  - rider_timeseries.json   per-rider (mu, sigma) trajectory (all engines)
-                            + per-rider composite z-score trajectory
-  - top_history.json        top-N per track at each snapshot (normal + safe)
-  - hall_of_fame.json       per track: #1 reigns + all-time peak (GOAT),
-                            for both the normal (mu) and safe (mu-2sigma)
-                            metric. Not affected by the timeline slider.
-
-Design note — what is precomputed vs. computed in the browser:
-
-  * Everything that depends only on (track, safe-metric) and is expensive
-    to recompute (per-snapshot rankings, #1 reigns, all-time peaks, the
-    cross-discipline composite) is baked here into static JSON.
-  * The timeseries stores raw (mu, sigma) instead of display ELO so the
-    page can (a) redraw instantly when the "safe" toggle flips and
-    (b) run the head-to-head win-probability calculator *online* for any
-    pair of riders without us having to precompute the O(n^2) matrix.
+Runs one rating engine per discipline track and writes the small JSON files
+the pages in ../docs/ load on demand (listed under "Export helpers" below).
 
 Race-importance K-scaling (replaces the old tau-based points weighting):
 
@@ -37,16 +19,18 @@ Race-importance K-scaling (replaces the old tau-based points weighting):
   produce.  tau is now constant (no longer scaled by points).
 
 Usage:
-  pip install openskill numpy
-  python model/export_for_web.py --data-dir ./data --out-dir ./docs/outputs
+  uv run python model/export_for_web.py
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from concurrent.futures import ProcessPoolExecutor
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -102,6 +86,7 @@ DISPLAY_SCALE = 60
 # a retired-at-his-prime rider stops accruing reign time the moment he goes
 # stale, and only re-qualifies once he races again and is back on top. This is
 # independent of the sigma inactivity-decay (which only affects the safe metric).
+# The top-10 rankings use the same rule.
 ACTIVE_DAYS_FOR_NO1 = 365
 
 # The composite ("cumulative") z-score is only meaningful once each track's
@@ -223,7 +208,12 @@ class BTEngine:
             "race_tau":  self.tau_base,   # constant now; kept for schema compat
             "k":         round(k, 4),
             "deltas":    deltas,
-            "ratings":   {r: (rt.mu, rt.sigma) for r, rt in self.ratings.items()},
+            "race_idx":  race.get("idx"),
+            "ranks":     {rider: rank for rank, rider in reversed(results)},
+            # Only the riders who raced: a full copy of every rating at every
+            # race is what used to exhaust memory. Anyone else is unchanged.
+            "ratings":   {r: (self.ratings[r].mu, self.ratings[r].sigma)
+                          for r in deltas},
         })
         return deltas
 
@@ -290,7 +280,9 @@ class BTEngine:
 # ════════════════════════════════════════════════════════════════════════════
 BT_TRACKS = {
     "sprint":     lambda r: r["type"] in ["sprint"],
-    "TT":         lambda r: r["type"] == "TT",
+    # Team time trials say little about an individual rider, so they only count
+    # toward the "ALL" rating.
+    "TT":         lambda r: r["type"] == "TT" and not r.get("is_ttt"),
     "cobbles":    lambda r: r["type"] == "cobbles",
     "punch":      lambda r: r["type"] in ["punch", "mountain"] and r["category"] == "classic",
     "mountain":   lambda r: r["type"] == "mountain",
@@ -503,15 +495,53 @@ def load_all_races(data_dir: Path) -> list[dict]:
         with open(f, encoding="utf-8") as fh:
             data = json.load(fh)
         races.extend(data.get("races", []))
-    races = [r for r in races if r.get("date") is not None and r.get("points") is not None]
+    races = [r for r in races if r.get("date") and r.get("results")]
     races.sort(key=lambda r: r["date"])
+    fill_missing_points(races)
+    for i, race in enumerate(races):
+        race["idx"] = i
     return races
+
+
+def fill_missing_points(races):
+    """Give races without winner points an estimate, in place.
+
+    PCS shows no points for a winner who was later disqualified (every Tour GC
+    from 1999 to 2006, for example). The race still happened, so the whole
+    field must not lose it. Use the same race's points in the nearest year,
+    else the median for that kind of race.
+    """
+    def kind(r):
+        return r["category"], bool(r.get("is_ttt"))
+
+    def series(r):
+        base = re.sub(r"\s+(Stage \d+|Prologue|GC)\b.*$", "", r["name"])
+        return (base, *kind(r))
+
+    by_series, by_kind = {}, {}
+    for r in races:
+        if r.get("points") is not None:
+            by_series.setdefault(series(r), []).append((int(r["date"][:4]), r["points"]))
+            by_kind.setdefault(kind(r), []).append(r["points"])
+
+    for r in races:
+        if r.get("points") is None:
+            year  = int(r["date"][:4])
+            known = by_series.get(series(r))
+            if known:
+                r["points"] = min(known, key=lambda k: abs(k[0] - year))[1]
+            else:
+                r["points"] = float(np.median(by_kind.get(kind(r), [K_ANCHOR])))
+            r["points_estimated"] = True
 
 
 # ════════════════════════════════════════════════════════════════════════════
 # Sprint-relabel diagnostic
 # ════════════════════════════════════════════════════════════════════════════
-def suggest_sprint_relabels(races, engine_mt, *,
+RELABEL_TRACKS = ["sprint", "punch", "mountain"]
+
+
+def suggest_sprint_relabels(races, final_ratings, *,
                             top_k=20, min_races=2, margin=1.0, z_safe=2.0):
     """For each race currently typed 'sprint', look at the top finishers and
     decide whether their sprint / punch / mountain safe-Elos suggest the race
@@ -520,24 +550,24 @@ def suggest_sprint_relabels(races, engine_mt, *,
     Scoring per race:
       - take top_k finishers
       - for each, compute safe-Elo (mu - z_safe*sigma) in {sprint, punch, mountain}
-        using the *final* ratings from engine_mt (single-pass diagnostic)
+        using `final_ratings`: {track: ({rider: (mu, sigma)}, race_counts)}
       - z-score each rider's safe-Elo *within that track's final field*
         (riders qualified with >= min_races in that track)
       - weight rider by 1/rank, sum z-scores per discipline
       - propose relabel to argmax discipline if (winner_score - sprint_score) >= margin
 
-    Prints a table of proposed relabels. Does NOT modify `races`.
+    Returns the proposals, biggest gap first. Does NOT modify `races`.
     """
-    tracks = ["sprint", "punch", "mountain"]
+    tracks = RELABEL_TRACKS
 
     # Build the per-track z-score lookup using *final* engine state.
     track_z = {}
     for t in tracks:
-        eng = engine_mt.engines[t]
+        ratings, race_counts = final_ratings[t]
         qualified = {
-            r: (rt.mu - z_safe * rt.sigma)
-            for r, rt in eng.ratings.items()
-            if eng.race_counts.get(r, 0) >= min_races
+            r: (mu - z_safe * sigma)
+            for r, (mu, sigma) in ratings.items()
+            if race_counts.get(r, 0) >= min_races
         }
         if not qualified:
             track_z[t] = {}
@@ -592,503 +622,408 @@ def suggest_sprint_relabels(races, engine_mt, *,
 
     suggestions.sort(key=lambda s: -s["gap"])
 
-    print(f"\n🔍 Sprint-relabel suggestions "
-          f"(top_k={top_k}, margin={margin}, z_safe={z_safe})")
-    print(f"   found {len(suggestions)} candidate(s)\n")
-    if not suggestions:
-        return suggestions
-
-    print(f"   {'date':<12} {'→ new':<9} {'gap':>5}  race  |  top 3")
-    print(f"   {'-'*12} {'-'*9} {'-'*5}  " + "-"*60)
-    for s in suggestions:
-        top3_str = ", ".join(s["top3"])
-        print(f"   {s['date']:<12} {s['suggested']:<9} "
-              f"{s['gap']:>5.2f}  {s['name']}  |  {top3_str}")
-
     return suggestions
 
 
 # ════════════════════════════════════════════════════════════════════════════
 # Export helpers
+#
+# Everything the site needs is written as many small files under <out-dir>/v2/
+# so a page only downloads what it shows:
+#
+#   home.json          stats, model params, current top 10 of every track
+#   riders.json        search index: one row per rider (row number = rider id)
+#   races.json         one row per rated race (row number = race id)
+#   top/<track>.json   weekly top 10, for the rankings time slider
+#   hof/<track>.json   #1 reigns and all-time peaks
+#   riders/<n>.json    full rating history of RIDERS_PER_SHARD riders
+#
+# Ratings are stored in display points: e = 1500 + 60·(mu − mu0), s = 60·sigma.
+# The cautious ("safe") rating is always e − 2·s.
 # ════════════════════════════════════════════════════════════════════════════
+RIDERS_PER_SHARD = 32
+EPOCH = date(1900, 1, 1)
+
+
 def elo(mu, sigma, z=0.0):
     return DISPLAY_BASE + DISPLAY_SCALE * ((mu - z * sigma) - MU_INIT)
 
 
-def export_meta(races, engine, engine_mt, out_dir, min_races):
-    type_counts = Counter(r.get("type", "unknown") for r in races)
-    cat_counts  = Counter(r.get("category", "unknown") for r in races)
+def _day(iso):
+    return (date.fromisoformat(iso) - EPOCH).days
 
-    per_track_riders = {
-        t: sum(1 for n in eng.race_counts.values() if n >= min_races)
-        for t, eng in engine_mt.engines.items()
-    }
-    qualifying_riders = sum(1 for n in engine.race_counts.values()
-                            if n >= min_races)
 
-    meta = {
+def _points(mu, sigma):
+    """(rating, uncertainty) as whole display points."""
+    return int(round(elo(mu, sigma))), int(round(DISPLAY_SCALE * sigma))
+
+
+def build_series(eng, with_races=False):
+    """{rider: {"d": days, "e": ratings, "s": uncertainties, ...}} for one track.
+
+    "x": 1 marks a series whose last point is the synthetic inactivity-decay
+    point rather than a real race. With `with_races`, "r" holds race ids and
+    "p" finishing positions, aligned with the real race points.
+    """
+    series = {}
+    for snap in eng.history:
+        day = _day(snap["date"])
+        decay = snap.get("is_decay_snapshot")
+        for rider, (mu, sg) in snap["ratings"].items():
+            e, s = _points(mu, sg)
+            rec = series.get(rider)
+            if rec is None:
+                rec = series[rider] = {"d": [], "e": [], "s": []}
+                if with_races:
+                    rec["r"], rec["p"] = [], []
+            if decay:
+                if rec["d"] and rec["d"][-1] == day:
+                    continue
+                rec["x"] = 1
+            rec["d"].append(day)
+            rec["e"].append(e)
+            rec["s"].append(s)
+            if with_races and not decay:
+                rec["r"].append(snap["race_idx"])
+                rec["p"].append(snap["ranks"][rider])
+    return series
+
+
+def merge_reigns(leader_seq):
+    """[(iso date, rider or None)] in order → merged spells at #1.
+
+    A spell lasts until the next rider takes over.
+    """
+    reigns = []
+    for day, name in leader_seq:
+        if name is None:
+            continue
+        if reigns and reigns[-1]["name"] == name:
+            reigns[-1]["end"] = day
+        else:
+            if reigns:
+                reigns[-1]["end"] = day
+            reigns.append({"name": name, "start": day, "end": day})
+    for r in reigns:
+        r["days"] = max(_day(r["end"]) - _day(r["start"]), 0)
+    return reigns
+
+
+def rank_history(eng, min_races, top_n=10, peak_n=25):
+    """Walk one track's history once and return (weekly tops, hall of fame).
+
+    Only riders who raced in this track within ACTIVE_DAYS_FOR_NO1 days of a
+    snapshot can appear in its top 10 or hold #1: mu never decays, so without
+    this rule riders who retired decades ago stay in the "current" ranking.
+    All-time peaks are not activity-gated.
+    """
+    names = list(eng.ratings)
+    index = {r: i for i, r in enumerate(names)}
+    n     = len(names)
+    mu    = np.zeros(n)
+    sig   = np.zeros(n)
+    count = np.zeros(n, dtype=np.int64)
+    last  = np.full(n, -10**9, dtype=np.int64)
+
+    tops, leaders = [], {"normal": [], "safe": []}
+    peaks = {"normal": {}, "safe": {}}
+
+    def best(values, eligible, k):
+        idx = np.flatnonzero(eligible)
+        k = min(k, len(idx))
+        if k == 0:
+            return []
+        part = idx[np.argpartition(-values[idx], k - 1)[:k]]
+        return part[np.argsort(-values[part], kind="stable")].tolist()
+
+    for i, snap in enumerate(eng.history):
+        day   = _day(snap["date"])
+        decay = snap.get("is_decay_snapshot")
+        for rider, (m, s) in snap["ratings"].items():
+            j = index[rider]
+            mu[j], sig[j] = m, s
+            if decay:
+                continue
+            count[j] += 1
+            last[j] = day
+            if count[j] >= min_races:
+                for metric, val in (("normal", m), ("safe", m - 2 * s)):
+                    p = peaks[metric].get(rider)
+                    if p is None or val > p[0]:
+                        peaks[metric][rider] = (val, m, s, snap["date"], int(count[j]))
+
+        eligible = (count >= min_races) & (day - last <= ACTIVE_DAYS_FOR_NO1)
+        safe     = mu - 2 * sig
+        for metric, values in (("normal", mu), ("safe", safe)):
+            lead = best(values, eligible, 1)
+            leaders[metric].append((snap["date"], names[lead[0]] if lead else None))
+
+        # One ranking per race week is plenty for the slider: emit the last
+        # snapshot of each Monday-to-Sunday week, and always the final one.
+        nxt = eng.history[i + 1] if i + 1 < len(eng.history) else None
+        if nxt is not None and _day(nxt["date"]) // 7 == day // 7:
+            continue
+
+        def rows(values):
+            out = []
+            for j in best(values, eligible, top_n):
+                e, s = _points(mu[j], sig[j])
+                out.append((names[j], e, s, int(count[j])))
+            return out
+
+        race_name = snap["race_name"]
+        if decay and i > 0:
+            race_name = eng.history[i - 1]["race_name"]
+        tops.append({"date": snap["date"], "race": race_name,
+                     "top": rows(mu), "safe": rows(safe)})
+
+    hof = {}
+    for metric in ("normal", "safe"):
+        ranked = sorted(peaks[metric].items(), key=lambda kv: -kv[1][0])[:peak_n]
+        hof[metric] = {
+            "reigns": merge_reigns(leaders[metric]),
+            "goat": [{"name": r, "e": _points(m, s)[0], "s": _points(m, s)[1],
+                      "date": d, "races": c}
+                     for r, (_, m, s, d, c) in ranked],
+        }
+    return tops, hof
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Per-track worker jobs — every track is independent, so they run in parallel
+# ════════════════════════════════════════════════════════════════════════════
+_RACES = None
+
+
+def _init_worker(data_dir):
+    global _RACES
+    _RACES = load_all_races(Path(data_dir))
+
+
+def _run_track(track, relabels):
+    """Run one track ("ALL" or a BT_TRACKS key) over the worker's races."""
+    eng = BTEngine()
+    for race in _RACES:
+        new_type = relabels.get((race["date"], race["name"]))
+        if new_type and race["type"] != new_type:
+            race = {**race, "type": new_type}
+        if track == "ALL" or BT_TRACKS[track](race):
+            eng.process_race(race)
+    return eng
+
+
+def job_ratings(track, relabels):
+    """Final ratings only — all the relabel detector needs."""
+    eng = _run_track(track, relabels)
+    return ({r: (rt.mu, rt.sigma) for r, rt in eng.ratings.items()},
+            eng.race_counts)
+
+
+def job_export(track, relabels, min_races, years_to_cap):
+    """Full run of one track, reduced to what the exports need."""
+    eng = _run_track(track, relabels)
+    final = ({r: (rt.mu, rt.sigma) for r, rt in eng.ratings.items()},
+             dict(eng.race_counts))
+    if years_to_cap > 0 and eng.last_race_date:
+        # Reference date = this track's own latest race.
+        eng.apply_inactivity_decay(max(eng.last_race_date.values()),
+                                   years_to_cap=years_to_cap)
+    tops, hof = rank_history(eng, min_races)
+    return {"track": track, "final": final, "tops": tops, "hof": hof,
+            "series": build_series(eng, with_races=(track == "ALL")),
+            "counts": dict(eng.race_counts)}
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# File writers
+# ════════════════════════════════════════════════════════════════════════════
+def _spark(rec, days=730, points=30):
+    """Recent rating trend, thinned to at most `points` values."""
+    end = rec["d"][-1]
+    vals = [e for d, e in zip(rec["d"], rec["e"]) if end - d <= days]
+    if len(vals) > points:
+        pick = np.linspace(0, len(vals) - 1, points).round().astype(int)
+        vals = [vals[i] for i in pick]
+    return vals
+
+
+def write_site_data(races, results, out_dir, min_races):
+    v2 = out_dir / "v2"
+    for sub in ("top", "hof", "riders"):
+        (v2 / sub).mkdir(parents=True, exist_ok=True)
+
+    tracks   = ["ALL"] + list(BT_TRACKS)
+    all_res  = results["ALL"]
+    counts   = all_res["counts"]
+    riders   = sorted(r for r, n in counts.items() if n >= min_races)
+    rider_id = {r: i for i, r in enumerate(riders)}
+    first_year = lambda rec: (EPOCH + timedelta(days=rec["d"][0])).year
+
+    # ── search index ─────────────────────────────────────────────────────────
+    rows = []
+    for r in riders:
+        rec = all_res["series"][r]
+        n = len(rec["r"])
+        rows.append([r, first_year(rec),
+                     (EPOCH + timedelta(days=rec["d"][n - 1])).year,
+                     n, max(rec["e"][:n])])
+    _write_json(rows, v2 / "riders.json")
+
+    _write_json([[r["date"], r["name"], r["type"], r["category"],
+                  # 0 = field size unknown: only the first finishers are listed.
+                  0 if r.get("partial") and len(r["results"]) <= 10 else len(r["results"])]
+                 for r in races], v2 / "races.json")
+
+    # ── rider histories, RIDERS_PER_SHARD riders per file ────────────────────
+    n_shards = 0
+    for start in range(0, len(riders), RIDERS_PER_SHARD):
+        shard = {}
+        for r in riders[start:start + RIDERS_PER_SHARD]:
+            shard[rider_id[r]] = {
+                t: _delta(results[t]["series"][r])
+                for t in tracks if r in results[t]["series"]}
+        _write_json(shard, v2 / "riders" / f"{start // RIDERS_PER_SHARD}.json")
+        n_shards += 1
+    # Remove shards left over from an earlier, larger export.
+    for old in (v2 / "riders").glob("*.json"):
+        if old.stem.isdigit() and int(old.stem) >= n_shards:
+            old.unlink()
+
+    # ── weekly tops and hall of fame per track ───────────────────────────────
+    pack = lambda rs: [[rider_id[n], e, s, c] for n, e, s, c in rs]
+    for t in tracks:
+        names = {}
+        snaps = []
+        for snap in results[t]["tops"]:
+            for n, *_ in snap["top"] + snap["safe"]:
+                names[rider_id[n]] = n
+            snaps.append([snap["date"], snap["race"],
+                          pack(snap["top"]), pack(snap["safe"])])
+        _write_json({"names": names, "weeks": snaps}, v2 / "top" / f"{t}.json")
+        _write_json(results[t]["hof"], v2 / "hof" / f"{t}.json")
+
+    # ── landing page payload ─────────────────────────────────────────────────
+    current = {}
+    for t in tracks:
+        snap = results[t]["tops"][-1]
+        row = lambda x: {"name": x[0], "e": x[1], "s": x[2], "races": x[3],
+                         "spark": _spark(results[t]["series"][x[0]])}
+        current[t] = {"date": snap["date"],
+                      "top":  [row(x) for x in snap["top"]],
+                      "safe": [row(x) for x in snap["safe"]]}
+
+    # The overall #1's whole career, for the landing page's profile drawing.
+    leader = results["ALL"]["tops"][-1]["top"][0][0]
+    rec = all_res["series"][leader]
+    pick = sorted(set(np.linspace(0, len(rec["d"]) - 1, 240).round().astype(int)))
+    hero = {"name": leader, "d": [rec["d"][i] for i in pick],
+            "e": [rec["e"][i] for i in pick]}
+
+    home = {
+        "generated_at":      datetime.now(timezone.utc).isoformat(),
         "first_race_date":   races[0]["date"],
         "last_race_date":    races[-1]["date"],
         "total_races":       len(races),
-        "total_riders":      len(engine.ratings),
-        "qualifying_riders": qualifying_riders,
-        "tracks":            list(BT_TRACKS.keys()),
-        # composite track disabled:
-        # "composite_tracks":  COMPOSITE_TRACKS,
-        # "composite_weights": COMPOSITE_WEIGHTS,
-        "type_counts":       dict(type_counts),
-        "category_counts":   dict(cat_counts),
-        "per_track_riders":  per_track_riders,
-        "generated_at":      datetime.now(timezone.utc).isoformat(),
+        "total_riders":      len(counts),
+        "qualifying_riders": len(riders),
+        "estimated_points":  sum(bool(r.get("points_estimated")) for r in races),
+        "type_counts":       dict(Counter(r["type"] for r in races)),
+        "tracks":            tracks,
+        "riders_per_shard":  RIDERS_PER_SHARD,
+        "active_days":       ACTIVE_DAYS_FOR_NO1,
         "params": {
-            "mu_init": MU_INIT, "sigma_init": SIGMA_INIT,
-            "beta": BETA, "tau_base": TAU_BASE,
-            "tau_per_day": TAU_PER_DAY, "window_size": WINDOW_SIZE,
-            "k_anchor": K_ANCHOR,
+            "mu_init": MU_INIT, "sigma_init": SIGMA_INIT, "beta": BETA,
+            "tau_base": TAU_BASE, "tau_per_day": TAU_PER_DAY,
+            "window_size": WINDOW_SIZE, "k_anchor": K_ANCHOR,
             "display_base": DISPLAY_BASE, "display_scale": DISPLAY_SCALE,
+            "beta_points": DISPLAY_SCALE * BETA,
         },
+        "hero": hero,
+        "current": current,
     }
-    _write_json(meta, out_dir / "meta.json", indent=True)
-    print(f"  ✓ meta.json  ({len(races)} races, {len(engine.ratings)} riders)")
+    _write_json(home, v2 / "home.json")
+    size = sum(f.stat().st_size for f in v2.rglob("*.json"))
+    print(f"  ✓ {len(riders)} riders, {len(races)} races, "
+          f"{n_shards} rider files, {size / 1e6:.0f} MB in total")
 
 
-def build_trajectories(eng):
-    """Single-pass build of {rider: [{d,m,s}...]} for all riders in one engine.
-
-    Replaces the old per-rider trajectory() scan: complexity drops from
-    O(riders × snapshots) to O(sum of field sizes across all snapshots).
-    Only riders in snap["deltas"] have changed ratings between non-decay
-    snapshots, so we update last_known lazily rather than scanning all ratings.
-    """
-    traj       = {}   # rider -> list of datapoints
-    last_known = {}   # rider -> (mu, sigma)
-
-    for snap in eng.history:
-        if snap.get("is_decay_snapshot"):
-            # Decay modifies sigma for every rider — capture the full state.
-            date = snap["date"]
-            for rider, (mu, sg) in snap["ratings"].items():
-                last_known[rider] = (mu, sg)
-                series = traj.get(rider)
-                # "x": 1 marks a synthetic inactivity-decay point (no real race).
-                # Kept for the rating/safe-Elo charts, dropped by the #1-club plot.
-                if series is None:
-                    traj[rider] = [{"d": date,
-                                    "m": round(float(mu), 5),
-                                    "s": round(float(sg), 5), "x": 1}]
-                elif series[-1]["d"] != date:
-                    series.append({"d": date,
-                                   "m": round(float(mu), 5),
-                                   "s": round(float(sg), 5), "x": 1})
-        else:
-            date = snap["date"]
-            for rider in snap["deltas"]:
-                mu, sg = snap["ratings"][rider]
-                last_known[rider] = (mu, sg)
-                traj.setdefault(rider, []).append({"d": date,
-                                                   "m": round(float(mu), 5),
-                                                   "s": round(float(sg), 5)})
-    return traj
-
-
-def export_rider_timeseries(engine, engine_mt, comp_norm, comp_safe,
-                             out_dir, min_races):
-    """Per-rider trajectory.
-
-    For ALL + each of the 8 tracks we store raw (mu, sigma) at every race the
-    rider actually started; the browser turns that into the ELO / safe-ELO
-    line *and* feeds the head-to-head calculator. For the composite track we
-    store the cross-discipline z-score in normal and safe form.
-
-    Point shape:
-      tracks/ALL : {"d": "2019-..", "m": <mu>, "s": <sigma>}
-      composite  : {"d": "2019-..", "v": <z>, "vs": <z safe>}
-    """
-    qualifying = {r for r, n in engine.race_counts.items() if n >= min_races}
-    for eng in engine_mt.engines.values():
-        for r, n in eng.race_counts.items():
-            if n >= min_races:
-                qualifying.add(r)
-
-    # One pass per engine instead of one pass per (rider × engine).
-    all_trajs = {"ALL": build_trajectories(engine)}
-    for track in engine_mt.tracks:
-        all_trajs[track] = build_trajectories(engine_mt.engines[track])
-
-    # composite series, keyed by rider, aligned by event index
-    comp_series = {}
-    safe_by_idx = {h["idx"]: h["composites"] for h in comp_safe}
-    for h in comp_norm:
-        s_comp = safe_by_idx.get(h["idx"], {})
-        if h.get("is_decay_snapshot"):
-            for rider, v in h["composites"].items():
-                if rider not in comp_series:
-                    continue
-                if comp_series[rider][-1]["d"] != h["date"]:
-                    comp_series[rider].append({
-                        "d":  h["date"],
-                        "v":  round(float(v), 5),
-                        "vs": round(float(s_comp.get(rider, v)), 5),
-                        "x": 1,  # synthetic decay point — see build_trajectories
-                    })
-        else:
-            for rider in h["raced"]:
-                if rider not in h["composites"]:
-                    continue
-                comp_series.setdefault(rider, []).append({
-                    "d":  h["date"],
-                    "v":  round(float(h["composites"][rider]), 5),
-                    "vs": round(float(s_comp.get(rider, h["composites"][rider])), 5),
-                })
-
-    out = {}
-    for rider in sorted(qualifying):
-        rec = {"ALL": all_trajs["ALL"].get(rider, [])}
-        for track in engine_mt.tracks:
-            traj = all_trajs[track].get(rider)
-            if traj:
-                rec[track] = traj
-        if rider in comp_series:
-            rec["composite"] = comp_series[rider]
-        out[rider] = rec
-
-    _write_json(out, out_dir / "rider_timeseries.json")
-    print(f"  ✓ rider_timeseries.json  ({len(out)} riders)")
-
-
-# ── shared: rank a normal BT engine snapshot ────────────────────────────────
-def _ranked_rows(snap, race_counts, min_races):
-    rows = []
-    for rider, (mu, sg) in snap["ratings"].items():
-        n = race_counts.get(rider, 0)
-        if n < min_races:
-            continue
-        rows.append((rider,
-                     round(elo(mu, sg, 0.0), 1),
-                     round(elo(mu, sg, 2.0), 1),
-                     n))
-    return rows
-
-
-def export_top_history(engine, engine_mt, comp_norm, comp_safe,
-                       out_dir, min_races, top_n=10,
-                       downsample_every_n_races=1):
-    """Per-engine top-N at every (optionally down-sampled) snapshot.
-
-    Each snapshot carries BOTH orderings so the page can switch the "safe"
-    toggle with no recompute:
-      {"date","race","top":[{name,elo,low,races}], "top_safe":[...]}
-    Composite snapshots use {name, val, races} instead of elo/low.
-    """
-    def history_for(eng):
-        running, out = {}, []
-        n_snaps = len(eng.history)
-        for i, snap in enumerate(eng.history):
-            for rider in snap["deltas"]:
-                running[rider] = running.get(rider, 0) + 1
-            if i % downsample_every_n_races != 0 and i != n_snaps - 1:
-                continue
-            rows = _ranked_rows(snap, running, min_races)
-            by_mu  = sorted(rows, key=lambda x: -x[1])[:top_n]
-            by_low = sorted(rows, key=lambda x: -x[2])[:top_n]
-            out.append({
-                "date": snap["date"], "race": snap["race_name"],
-                "top":      [{"name": r, "elo": e, "low": lo, "races": n}
-                             for r, e, lo, n in by_mu],
-                "top_safe": [{"name": r, "elo": e, "low": lo, "races": n}
-                             for r, e, lo, n in by_low],
-            })
-        return out
-
-    def composite_history():
-        safe_by_idx = {h["idx"]: h for h in comp_safe}
-        out = []
-        n_ev = len(comp_norm)
-        for i, h in enumerate(comp_norm):
-            if i % downsample_every_n_races != 0 and i != n_ev - 1:
-                continue
-            sh = safe_by_idx.get(h["idx"], h)
-
-            def pack(hist):
-                items = sorted(hist["composites"].items(),
-                               key=lambda kv: -kv[1])[:top_n]
-                return [{"name": r,
-                         "val": round(float(v), 4),
-                         "races": hist["qual_races"].get(r, 0)}
-                        for r, v in items]
-
-            out.append({"date": h["date"], "race": h["race_name"],
-                        "top": pack(h), "top_safe": pack(sh)})
-        return out
-
-    out = {"ALL": history_for(engine)}
-    for track in engine_mt.tracks:
-        out[track] = history_for(engine_mt.engines[track])
-    # out["composite"] = composite_history()   # composite track disabled
-
-    _write_json(out, out_dir / "top_history.json")
-    print(f"  ✓ top_history.json  ({len(out)} engines)")
-
-
-def export_hall_of_fame(engine, engine_mt, comp_norm, comp_safe,
-                        out_dir, min_races, goat_n=10):
-    """Per engine, for BOTH the normal (mu) and safe (mu-2sigma) metric:
-
-      reigns : merged spells where a rider held #1, [{name,start,end,days}]
-      goat   : the `goat_n` highest career peaks ever recorded in the time
-               frame, [{name, peak, date, races}]
-
-    Computed from the FULL history (independent of the scrubber down-sample)
-    and never filtered by the timeline slider.
-    """
-    def days_between(a, b):
-        return (datetime.fromisoformat(b) - datetime.fromisoformat(a)).days
-
-    def merge_reigns(leader_seq):
-        # leader_seq : [(date, name)] in chronological order
-        reigns = []
-        for date, name in leader_seq:
-            if name is None:
-                continue
-            if reigns and reigns[-1]["name"] == name:
-                reigns[-1]["end"] = date
-            else:
-                reigns.append({"name": name, "start": date, "end": date})
-        for r in reigns:
-            r["days"] = max(days_between(r["start"], r["end"]), 0)
-        return reigns
-
-    def hof_for_engine(eng):
-        running = {}
-        last_raced = {}   # rider -> datetime of most recent actual race
-        lead_norm, lead_safe = [], []
-        peak_norm, peak_safe = {}, {}   # rider -> (val, date, races)
-        for snap in eng.history:
-            snap_date = datetime.fromisoformat(snap["date"])
-            for rider in snap["deltas"]:
-                running[rider] = running.get(rider, 0) + 1
-                last_raced[rider] = snap_date
-            rows = _ranked_rows(snap, running, min_races)
-            if not rows:
-                lead_norm.append((snap["date"], None))
-                lead_safe.append((snap["date"], None))
-                continue
-            # Peaks are all-time and NOT activity-gated — a peak stands forever.
-            for rider, e, lo, n in rows:
-                if rider not in peak_norm or e > peak_norm[rider][0]:
-                    peak_norm[rider] = (e, snap["date"], n)
-                if rider not in peak_safe or lo > peak_safe[rider][0]:
-                    peak_safe[rider] = (lo, snap["date"], n)
-            # #1 reign is activity-gated: only riders who raced within the last
-            # ACTIVE_DAYS_FOR_NO1 days are eligible to wear the jersey here.
-            active = [row for row in rows
-                      if (snap_date - last_raced[row[0]]).days <= ACTIVE_DAYS_FOR_NO1]
-            if not active:
-                lead_norm.append((snap["date"], None))
-                lead_safe.append((snap["date"], None))
-                continue
-            top_mu  = max(active, key=lambda x: x[1])
-            top_low = max(active, key=lambda x: x[2])
-            lead_norm.append((snap["date"], top_mu[0]))
-            lead_safe.append((snap["date"], top_low[0]))
-
-        def goat(peak):
-            rows = sorted(peak.items(), key=lambda kv: -kv[1][0])[:goat_n]
-            return [{"name": r, "peak": round(v, 1), "date": d, "races": n}
-                    for r, (v, d, n) in rows]
-
-        return {
-            "normal": {"reigns": merge_reigns(lead_norm),
-                       "goat":   goat(peak_norm)},
-            "safe":   {"reigns": merge_reigns(lead_safe),
-                       "goat":   goat(peak_safe)},
-        }
-
-    def hof_composite():
-        safe_by_idx = {h["idx"]: h for h in comp_safe}
-        last_raced = {}   # rider -> datetime of most recent actual race
-        lead_norm, lead_safe = [], []
-        peak_norm, peak_safe = {}, {}
-        for h in comp_norm:
-            sh = safe_by_idx.get(h["idx"], h)
-            h_date = datetime.fromisoformat(h["date"])
-            for r in h["raced"]:
-                last_raced[r] = h_date
-
-            def active(r):
-                lr = last_raced.get(r)
-                return lr is not None and (h_date - lr).days <= ACTIVE_DAYS_FOR_NO1
-
-            # Peaks all-time (not activity-gated); reign #1 activity-gated.
-            if h["composites"]:
-                for r, v in h["composites"].items():
-                    if r not in peak_norm or v > peak_norm[r][0]:
-                        peak_norm[r] = (v, h["date"], h["qual_races"].get(r, 0))
-                live = [(r, v) for r, v in h["composites"].items() if active(r)]
-                if live:
-                    bn = max(live, key=lambda kv: kv[1])
-                    lead_norm.append((h["date"], bn[0]))
-                else:
-                    lead_norm.append((h["date"], None))
-            else:
-                lead_norm.append((h["date"], None))
-            if sh["composites"]:
-                for r, v in sh["composites"].items():
-                    if r not in peak_safe or v > peak_safe[r][0]:
-                        peak_safe[r] = (v, h["date"], sh["qual_races"].get(r, 0))
-                live_s = [(r, v) for r, v in sh["composites"].items() if active(r)]
-                if live_s:
-                    bs = max(live_s, key=lambda kv: kv[1])
-                    lead_safe.append((h["date"], bs[0]))
-                else:
-                    lead_safe.append((h["date"], None))
-            else:
-                lead_safe.append((h["date"], None))
-
-        def goat(peak):
-            rows = sorted(peak.items(), key=lambda kv: -kv[1][0])[:goat_n]
-            return [{"name": r, "peak": round(v, 3), "date": d, "races": n}
-                    for r, (v, d, n) in rows]
-
-        return {
-            "normal": {"reigns": merge_reigns(lead_norm),
-                       "goat":   goat(peak_norm)},
-            "safe":   {"reigns": merge_reigns(lead_safe),
-                       "goat":   goat(peak_safe)},
-        }
-
-    out = {"ALL": hof_for_engine(engine)}
-    for track in engine_mt.tracks:
-        out[track] = hof_for_engine(engine_mt.engines[track])
-    # out["composite"] = hof_composite()   # composite track disabled
-
-    _write_json(out, out_dir / "hall_of_fame.json")
-    print(f"  ✓ hall_of_fame.json  ({len(out)} engines)")
+def _delta(rec):
+    """Difference-encode the day and race columns: smaller, compresses better."""
+    out = dict(rec)
+    for k in ("d", "r"):
+        if k in out:
+            v = out[k]
+            out[k] = v[:1] + [b - a for a, b in zip(v, v[1:])]
+    return out
 
 
 # ════════════════════════════════════════════════════════════════════════════
 # Main
 # ════════════════════════════════════════════════════════════════════════════
+# Races we know are genuine sprints despite the heuristic flagging them.
+# Format: (date, race_name) — must match exactly what's in the JSON data.
+RELABEL_EXCLUSIONS = {
+    ("2020-09-04", "Tour de France Stage 7"),    # flat sprint to Lavaur, won by van Aert in a bunch
+    ("2015-05-03", "Tour de Romandie Stage 6"),  # ITT finale, Tony Martin
+    ("2017-06-12", "Tour de Suisse Stage 3"),    # sprint stage to Bern, Sagan/Matthews/Degenkolb
+    ("2017-07-18", "Tour de France Stage 16"),   # reduced bunch sprint to Romans-sur-Isère
+}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", default="./data")
     parser.add_argument("--out-dir", default="./docs/outputs")
     parser.add_argument("--min-races", type=int, default=2)
-    parser.add_argument("--downsample", type=int, default=1,
-                        help="Snapshot every Nth race in top_history (1 = all)")
-    parser.add_argument("--relabel-iters", type=int, default=1,
-                        help="Number of relabel iterations to apply (default 1). "
-                             "One extra diagnostic-only pass always runs after.")
+    parser.add_argument("--relabel-iters", type=int, default=4,
+                        help="Maximum sprint-relabel passes (default 4). Stops "
+                             "early when a pass finds nothing to change.")
     parser.add_argument("--decay-years-to-cap", type=float, default=3.0,
                         help="Years of inactivity that inflate a rider's sigma "
-                             "to the sigma_init cap, dropping them out of current "
-                             "standings. Set to 0 to disable inactivity decay.")
+                             "to the sigma_init cap in the current standings. "
+                             "Set to 0 to disable inactivity decay.")
+    parser.add_argument("--workers", type=int,
+                        default=min(6, max(1, (os.cpu_count() or 2) - 2)))
     args = parser.parse_args()
 
-    data_dir = Path(args.data_dir)
     out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    print(f"📂 Loading races from {data_dir}/ ...")
-    races = load_all_races(data_dir)
+    races = load_all_races(Path(args.data_dir))
     if not races:
-        raise SystemExit(f"No races found in {data_dir}/. Expected *.json files.")
-    print(f"   loaded {len(races)} races from "
-          f"{races[0]['date']} → {races[-1]['date']}")
+        raise SystemExit(f"No races found in {args.data_dir}/. Expected *.json files.")
+    estimated = sum(bool(r.get("points_estimated")) for r in races)
+    print(f"📂 {len(races)} races, {races[0]['date']} → {races[-1]['date']} "
+          f"({estimated} with estimated points)")
 
-    print("⚙️  Running cumulative engine ...")
-    engine = BTEngine()
-    for race in races:
-        engine.process_race(race)
+    with ProcessPoolExecutor(max_workers=args.workers, initializer=_init_worker,
+                             initargs=(args.data_dir,)) as pool:
+        relabels = {}
+        for i in range(max(0, args.relabel_iters)):
+            print(f"🔍 Relabel pass {i + 1}/{args.relabel_iters} ...", flush=True)
+            jobs = {t: pool.submit(job_ratings, t, relabels) for t in RELABEL_TRACKS}
+            suggestions = [
+                s for s in suggest_sprint_relabels(
+                    races, {t: j.result() for t, j in jobs.items()},
+                    min_races=args.min_races)
+                if (s["date"], s["name"]) not in RELABEL_EXCLUSIONS]
+            if not suggestions:
+                break
+            new = {(s["date"], s["name"]): s["suggested"] for s in suggestions}
+            relabels.update(new)
+            for race in races:
+                key = (race["date"], race["name"])
+                if key in new:
+                    race["type"] = new[key]
+            print(f"   {len(new)} sprint(s) moved, {len(relabels)} in total")
 
-    print("⚙️  Running multi-track engine ...")
-    engine_mt = BTEngineMultiTrack()
-    for race in races:
-        engine_mt.process_race(race)
+        print("⚙️  Running all tracks ...", flush=True)
+        jobs = {t: pool.submit(job_export, t, relabels, args.min_races,
+                               args.decay_years_to_cap)
+                for t in ["ALL", *BT_TRACKS]}
+        results = {t: j.result() for t, j in jobs.items()}
 
-    # Races we know are genuine sprints despite the heuristic flagging them.
-    # Format: (date, race_name) — must match exactly what's in the JSON data.
-    RELABEL_EXCLUSIONS = {
-        ("2020-09-04", "Tour de France Stage 7"),    # flat sprint to Lavaur, won by van Aert in a bunch
-        ("2015-05-03", "Tour de Romandie Stage 6"),  # ITT finale, Tony Martin
-        ("2017-06-12", "Tour de Suisse Stage 3"),    # sprint stage to Bern, Sagan/Matthews/Degenkolb
-        ("2017-07-18", "Tour de France Stage 16"),   # reduced bunch sprint to Romans-sur-Isère
-    }
-
-    n_iters = max(0, args.relabel_iters)
-    total_applied = 0
-
-    for iteration in range(n_iters):
-        pass_label = f"Pass {iteration + 1}/{n_iters}"
-        print(f"\n🔍 {pass_label}: detecting mislabeled sprint races ...")
-        suggestions = suggest_sprint_relabels(races, engine_mt,
-                                              min_races=args.min_races)
-
-        # Filter out known false positives
-        suggestions = [s for s in suggestions
-                       if (s["date"], s["name"]) not in RELABEL_EXCLUSIONS]
-
-        if not suggestions:
-            print(f"   No relabels to apply in {pass_label} — stopping early.")
-            break
-
-        relabel_key = {(s["date"], s["name"]): s["suggested"] for s in suggestions}
-        n_applied = 0
-        for race in races:
-            key = (race.get("date"), race.get("name"))
-            if key in relabel_key:
-                race["type"] = relabel_key[key]
-                n_applied += 1
-        total_applied += n_applied
-        print(f"\n✏️  {pass_label}: applied {n_applied} relabel(s) "
-              f"({total_applied} total). Re-running multi-track engine ...")
-
-        engine_mt = BTEngineMultiTrack()
-        for race in races:
-            engine_mt.process_race(race)
-
-    # Always run one final diagnostic-only pass (results not applied to data).
-    diag_label = f"Pass {n_iters + 1} (diagnostic only — not applied)"
-    print(f"\n🔍 {diag_label} ...")
-    suggest_sprint_relabels(races, engine_mt, min_races=args.min_races)
-
-    # Inactivity decay: inflate sigma for riders who stopped racing, so retired
-    # riders fall out of the *current* safe-Elo standings. Applied per-track
-    # using each track's own latest race as the reference. This runs AFTER the
-    # relabel diagnostic (which must see un-inflated ratings). Each call appends
-    # a synthetic snapshot so that compute_composite_history and all exports see
-    # the decayed ratings as the final/current state.
-    if args.decay_years_to_cap and args.decay_years_to_cap > 0:
-        print(f"⌛ Applying inactivity decay to current standings "
-              f"(cap reached after ~{args.decay_years_to_cap:g} yr inactive) ...")
-        engine.apply_inactivity_decay(
-            max(engine.last_race_date.values()),
-            years_to_cap=args.decay_years_to_cap)
-        engine_mt.apply_inactivity_decay(
-            cap_at_init=True, years_to_cap=args.decay_years_to_cap)
-    else:
-        print("⌛ Inactivity decay disabled (--decay-years-to-cap 0).")
-
-    # ── Composite ("cumulative") track DISABLED ──────────────────────────────
-    # The cross-discipline composite was found to add no analytical value, and
-    # its per-snapshot history (one full per-rider dict for every event over the
-    # whole timeline) is what exhausted memory on the large 126-year dataset.
-    # We pass empty histories so all exports simply omit the composite track.
-    # print("⚙️  Computing composite (cumulative) trajectory ...")
-    # comp_norm, comp_safe = compute_composite_history_both(
-    #     engine_mt, min_races=args.min_races)
-    comp_norm, comp_safe = [], []
-
-    print(f"💾 Writing exports to {out_dir}/ ...")
-    export_meta(races, engine, engine_mt, out_dir, args.min_races)
-    export_rider_timeseries(engine, engine_mt, comp_norm, comp_safe,
-                            out_dir, args.min_races)
-    export_top_history(engine, engine_mt, comp_norm, comp_safe,
-                       out_dir, args.min_races, top_n=10,
-                       downsample_every_n_races=args.downsample)
-    export_hall_of_fame(engine, engine_mt, comp_norm, comp_safe,
-                        out_dir, args.min_races, goat_n=10)
-    print("\n✅ Done.")
+    print(f"💾 Writing {out_dir}/v2/ ...")
+    write_site_data(races, results, out_dir, args.min_races)
+    print("✅ Done.")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riders | BT Cycling</title>
+<meta name="description" content="Career rating charts for more than 15,000 professional cyclists. Put up to six careers side by side.">
+<meta property="og:title" content="Riders | BT Cycling">
+<meta property="og:description" content="Career rating charts for more than 15,000 professional cyclists. Put up to six careers side by side.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f4f6f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1012" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f5c842'/%3E%3Cpath d='M4 25 12 11l5 8 4-6 7 12z' fill='%2315191c'/%3E%3C/svg%3E">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="modulepreload" href="assets/common.js">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html">
+      <svg viewBox="0 0 30 22" aria-hidden="true"><path d="M0 22 10 4l6 10 5-7 9 15z" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/></svg>
+      BT Cycling</a>
+    <nav class="nav" aria-label="Main">
+      <a href="rankings.html">Rankings</a>
+      <a href="riders.html" aria-current="page">Riders</a>
+      <a href="compare.html">Compare</a>
+      <a href="all-time.html">All-time</a>
+      <a href="model.html">How it works</a>
+    </nav>
+    <button class="tool" id="find" type="button" aria-label="Find a rider">
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg>
+      <span class="label">Find a rider</span> <kbd>/</kbd></button>
+    <button class="tool" id="theme" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 1.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+  <div class="page-head">
+    <h1 id="title">Riders</h1>
+    <div class="combo" style="max-width:520px"><input class="field" id="add" type="search" placeholder="Add a rider to compare" aria-label="Add a rider to compare"></div>
+    <div class="pills" id="pills"></div>
+  </div>
+  <section class="section tight stack">
+    <div class="chips" id="tracks" role="group" aria-label="Discipline"></div>
+    <div class="panel stack">
+      <div class="controls">
+        <div class="seg" id="metric" role="group" aria-label="Rating method"></div>
+        <div class="seg" id="range" role="group" aria-label="Period"></div>
+        <div class="seg" id="axis" role="group" aria-label="Line up careers"></div>
+      </div>
+      <p class="notice" id="msg" hidden></p>
+      <div id="chart" class="holder"></div>
+    </div>
+    <div id="detail" class="stack"></div>
+  </section>
+</div>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span id="asof"></span>
+    <span>Race results from ProCyclingStats and, since August 2026, <a href="https://en.wikipedia.org/wiki/2026_UCI_World_Tour">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Independent project, not affiliated.</span>
+  </div>
+</footer>
+<noscript><p class="wrap">This site needs JavaScript to load the ratings.</p></noscript>
+<script type="module">
+import { $, h, TRACKS, getHome, getRaces, getHistory, riderSearch, riderLink, trackChips, metricToggle, chips,
+         setQuery, num, fmtDate, dayToIso, dayToYear, isoToDay, fail } from './assets/common.js';
+import { lineChart } from './assets/chart.js';
+
+const MAX = 6, COLORS = [1, 2, 3, 4, 5, 6].map(i => `var(--s${i})`);
+const q = new URLSearchParams(location.search);
+let track = TRACKS[q.get('d')] ? q.get('d') : 'ALL';
+let metric = q.get('m') === 'safe' ? 'safe' : 'normal';
+let years = 0, align = q.get('x') === 'career' ? 'career' : 'date';
+let shown = [];            // [{name, color, tracks, …}]
+let races = null, home;
+
+const val = (rec, i) => metric === 'safe' ? rec.e[i] - 2 * rec.s[i] : rec.e[i];
+const peak = rec => { let b = 0; for (let i = 1; i < rec.real; i++) if (val(rec, i) > val(rec, b)) b = i; return b; };
+
+async function add(name) {
+  if (shown.some(r => r.name === name)) return;
+  if (shown.length >= MAX) { say(`The chart holds ${MAX} riders. Remove one first.`); return; }
+  const rider = await getHistory(name);
+  if (!rider) { say(`No rider called “${name}” was found.`); return; }
+  if (shown.some(r => r.name === name) || shown.length >= MAX) return;
+  const used = new Set(shown.map(r => r.color));
+  shown.push({ ...rider, color: COLORS.find(c => !used.has(c)) });
+}
+function say(text) { $('#msg').textContent = text; $('#msg').hidden = !text; }
+
+function draw() {
+  const one = shown.length === 1 ? shown[0] : null;
+  $('#title').textContent = one ? one.name : 'Riders';
+  document.title = (one ? one.name : 'Riders') + ' | BT Cycling';
+  $('#pills').hidden = shown.length < 2;
+  $('#pills').replaceChildren(...shown.map(r => h('span', { class: 'pill' },
+    h('span', { class: 'key', style: `background:${r.color}` }), r.name,
+    h('button', { type: 'button', 'aria-label': `Remove ${r.name}`,
+      onclick: () => { shown = shown.filter(x => x !== r); say(''); draw(); $('#add').focus(); } }, '×'))));
+  $('#axis').hidden = shown.length < 2;
+  setQuery({ r: shown.map(r => r.name), d: track === 'ALL' ? null : track,
+             m: metric === 'safe' ? 'safe' : null, x: align === 'career' && shown.length > 1 ? 'career' : null });
+
+  const career = align === 'career' && shown.length > 1;
+  const have = shown.filter(r => r.tracks[track]?.real);
+  const latest = Math.max(0, ...have.map(r => r.tracks[track].d[r.tracks[track].real - 1]));
+  const series = have.map(r => {
+    const rec = r.tracks[track], x = [], y = [], idx = [], start = dayToYear(r.tracks.ALL.d[0]);
+    for (let i = 0; i < rec.real; i++) {
+      if (years && !career && rec.d[i] < latest - years * 365.25) continue;
+      x.push(dayToYear(rec.d[i]) - (career ? start : 0)); y.push(val(rec, i)); idx.push(i);
+    }
+    return { name: r.name, color: r.color, x, y, idx, rec };
+  }).filter(s => s.x.length);
+
+  $('#chart').classList.remove('busy');
+  if (!series.length) {
+    $('#chart').replaceChildren(h('p', { class: 'muted' }, shown.length
+      ? `No results in ${TRACKS[track][0].toLowerCase()} for ${shown.length > 1 ? 'these riders' : 'this rider'}. Pick another discipline.`
+      : 'Search for a rider above to see their career.'));
+  } else {
+    lineChart($('#chart'), { series,
+      label: `${TRACKS[track][0]} rating of ${series.map(s => s.name).join(', ')}`,
+      tickX: v => career ? (v ? `Year ${v}` : 'Debut') : String(v),
+      fmtX: v => career ? `${v.toFixed(1)} years after debut` : fmtDate(dayToIso(Math.round((v - 1900) * 365.2425))),
+      note: (s, i) => {
+        const k = s.idx[i];
+        if (!races || !s.rec.r || series.length > 1) return null;
+        return `${ordinal(s.rec.p[k])} in ${races[s.rec.r[k]][1]}`;
+      } });
+  }
+  $('#detail').replaceChildren(...(one ? profile(one) : shown.length ? [compare()] : []));
+}
+const ordinal = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+
+function profile(r) {
+  const all = r.tracks.ALL, best = peak(all), end = all.real - 1;
+  const active = isoToDay(home.last_race_date) - all.d[end] <= home.active_days;
+  const stat = (k, v) => h('div', {}, h('dt', {}, k), h('dd', {}, v));
+  const wins = all.p.filter(p => p === 1).length;
+  const out = [h('div', { class: 'panel stack' },
+    h('h2', {}, 'Career'),
+    h('dl', { class: 'stats' },
+      stat(active ? 'Overall rating now' : 'Overall rating at last race', num(val(all, end))),
+      stat(`Peak, ${fmtDate(dayToIso(all.d[best]))}`, num(val(all, best))),
+      stat('Wins', num(wins)), stat('Races rated', num(all.real)),
+      stat('Years', r.from === r.to ? String(r.from) : `${r.from}–${r.to}`)),
+    h('div', { class: 'scroll' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Discipline'), h('th', { class: 'r' }, active ? 'Rating' : 'Last rating'),
+        h('th', { class: 'r' }, 'Peak'), h('th', { class: 'r hide-s' }, 'Peak date'), h('th', { class: 'r' }, 'Races'))),
+      h('tbody', {}, Object.keys(TRACKS).filter(t => r.tracks[t]?.real).map(t => {
+        const rec = r.tracks[t], b = peak(rec);
+        return h('tr', {}, h('td', {}, TRACKS[t][0]), h('td', { class: 'r' }, num(val(rec, rec.real - 1))),
+          h('td', { class: 'r' }, num(val(rec, b))), h('td', { class: 'r muted hide-s' }, fmtDate(dayToIso(rec.d[b]))),
+          h('td', { class: 'r muted' }, num(rec.real)));
+      })))),
+    h('p', { class: 'small muted' }, 'Wins include stages, team time trials and final standings.'))];
+  if (races) out.push(results(all));
+  return out;
+}
+
+function results(all) {
+  const body = h('tbody'), more = h('button', { type: 'button', class: 'btn quiet' }, 'Show more');
+  let next = all.real - 1;
+  const show = n => {
+    for (; n > 0 && next >= 0; n--, next--) {
+      const race = races[all.r[next]], diff = next ? val(all, next) - val(all, next - 1) : null;
+      body.append(h('tr', {}, h('td', { class: 'muted num date' }, fmtDate(race[0])), h('td', {}, race[1]),
+        h('td', { class: 'r' }, `${ordinal(all.p[next])}`, race[4] ? h('span', { class: 'muted hide-s' }, ` of ${race[4]}`) : null),
+        h('td', { class: 'r' }, num(val(all, next))),
+        h('td', { class: 'r muted hide-s' }, diff == null ? '' : (diff > 0 ? '+' : diff < 0 ? '−' : '') + num(Math.abs(diff)))));
+    }
+    more.hidden = next < 0;
+  };
+  more.addEventListener('click', () => show(25));
+  show(10);
+  return h('div', { class: 'panel stack' }, h('h2', {}, 'Latest results'),
+    h('div', { class: 'scroll' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Race'), h('th', { class: 'r' }, 'Place'),
+        h('th', { class: 'r' }, 'Rating after'), h('th', { class: 'r hide-s' }, 'Change'))), body)), h('div', {}, more));
+}
+
+function compare() {
+  return h('div', { class: 'panel stack' }, h('h2', {}, `Side by side: ${TRACKS[track][0].toLowerCase()}`),
+    h('div', { class: 'scroll' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Rider'), h('th', { class: 'r' }, 'Last rating'), h('th', { class: 'r' }, 'Peak'),
+        h('th', { class: 'r hide-s' }, 'Peak date'), h('th', { class: 'r' }, 'Races'))),
+      h('tbody', {}, shown.map(r => {
+        const rec = r.tracks[track], name = h('td', {}, h('span', { class: 'key', style: `background:${r.color}` }), riderLink(r.name));
+        if (!rec?.real) return h('tr', {}, name, h('td', { class: 'r muted', colspan: 4 }, 'No results'));
+        const b = peak(rec);
+        return h('tr', {}, name, h('td', { class: 'r' }, num(val(rec, rec.real - 1))), h('td', { class: 'r' }, num(val(rec, b))),
+          h('td', { class: 'r muted hide-s' }, fmtDate(dayToIso(rec.d[b]))), h('td', { class: 'r muted' }, num(rec.real)));
+      })))),
+    shown.length === 2 ? h('p', {}, h('a', { href: `compare.html?a=${encodeURIComponent(shown[0].name)}&b=${encodeURIComponent(shown[1].name)}` },
+      'See who would finish ahead')) : '');
+}
+
+trackChips($('#tracks'), track, t => { track = t; draw(); });
+metricToggle($('#metric'), metric, m => { metric = m; draw(); });
+chips($('#range'), [[0, 'Whole career'], [5, '5 years'], [2, '2 years']], years, y => {
+  years = y; if (y && align === 'career') { align = 'date'; axis(); } draw(); });
+const axis = () => chips($('#axis'), [['date', 'By date'], ['career', 'From debut']], align, a => { align = a; draw(); });
+axis();
+riderSearch($('#add'), async name => {
+  $('#add').value = ''; say('');
+  try { await add(name); draw(); } catch (err) { console.error(err); say('That rider could not be loaded. Try again.'); }
+});
+
+$('#chart').classList.add('busy');
+try {
+  home = await getHome();
+  const names = q.getAll('r').length ? q.getAll('r') : home.current.ALL.top.slice(0, 3).map(r => r.name);
+  for (const name of [...new Set(names)].slice(0, MAX)) await add(name);
+  draw();
+  getRaces().then(list => { races = list; if (shown.length === 1) draw(); }).catch(() => {});
+} catch (err) { fail($('#chart'), err); }
+</script>
+</body>
+</html>

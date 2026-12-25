@@ -31,21 +31,34 @@ done
 
 cd "$ROOT_DIR"
 
-echo "==> Running model export..."
-uv run python model/export_for_web.py \
-  --relabel-iters 4 \
-  --data-dir ./data \
-  --out-dir ./docs/outputs \
-  --min-races 2
+echo "==> Checking..."
+uv run python -m unittest discover -s tests -q
 
-echo "==> Syncing to Cloudflare R2..."
-AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
-AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
-AWS_DEFAULT_REGION=auto \
-AWS_ENDPOINT_URL="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com" \
-  aws s3 sync docs/outputs/ "s3://${R2_BUCKET_NAME}/" \
-    --content-type application/json \
-    --cache-control "public, max-age=3600" \
-    --no-progress
+echo "==> Running model export (about 2 minutes)..."
+uv run python model/export_for_web.py
 
-echo "==> Done. Commit and push docs/ to update Cloudflare Pages."
+# R2 serves files as they are stored, so store them compressed. Everything goes
+# under v2/: files written by older versions of the site are left alone.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+cp -R docs/outputs/v2 "$STAGE/v2"
+find "$STAGE/v2" -name '*.json' -exec gzip -9 -n {} +
+find "$STAGE/v2" -name '*.json.gz' -exec sh -c 'for f; do mv "$f" "${f%.gz}"; done' _ {} +
+
+r2() {
+  AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+  AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+  AWS_DEFAULT_REGION=auto \
+  AWS_ENDPOINT_URL="https://${CF_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+    aws s3 "$@" --content-type application/json --content-encoding gzip --no-progress
+}
+
+echo "==> Uploading to Cloudflare R2..."
+# home.json names the data version, so it goes last: visitors only switch to
+# the new version once every other file is in place.
+r2 sync "$STAGE/v2/" "s3://${R2_BUCKET_NAME}/v2/" --exclude home.json \
+  --cache-control "public, max-age=31536000, immutable"
+r2 cp "$STAGE/v2/home.json" "s3://${R2_BUCKET_NAME}/v2/home.json" \
+  --cache-control "public, max-age=300"
+
+echo "==> Data is live. Commit and push docs/ if the pages changed too."

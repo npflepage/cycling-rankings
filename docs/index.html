@@ -1,1456 +1,193 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Cycling BT Rankings · World Tour 2019–2026</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BT Cycling: who is the best rider in the world?</title>
+<meta name="description" content="Live ratings for professional road cyclists, built from every major race result since 1946. Overall and by discipline.">
+<meta property="og:title" content="BT Cycling: who is the best rider in the world?">
+<meta property="og:description" content="Live ratings for professional road cyclists, built from every major race result since 1946. Overall and by discipline.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f4f6f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1012" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f5c842'/%3E%3Cpath d='M4 25 12 11l5 8 4-6 7 12z' fill='%2315191c'/%3E%3C/svg%3E">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --c-yellow: #F5C842;
-    --c-accent: #E8431A;
-    --c-bg:     #0e0e0e;
-    --c-card:   #1a1a1a;
-    --c-mid:    #242424;
-    --c-text:   #f0f0f0;
-    --c-muted:  #888;
-    --c-faint:  #555;
-    --c-border: rgba(255,255,255,0.08);
-    --c-border-hi: rgba(255,255,255,0.16);
-    --font-head: 'Barlow Condensed', sans-serif;
-    --font-body: 'Barlow', sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
-  }
-
-  html, body {
-    background: var(--c-bg);
-    color: var(--c-text);
-    font-family: var(--font-body);
-    min-height: 100vh;
-    -webkit-font-smoothing: antialiased;
-  }
-
-  .container { max-width: 1300px; margin: 0 auto; padding: 0 24px; }
-
-  /* ─── NAV ───────────────────────────────────────────────────────── */
-  .site-nav {
-    background: var(--c-bg);
-    border-bottom: 1px solid var(--c-border);
-    position: sticky; top: 0; z-index: 100;
-  }
-  .nav-inner {
-    display: flex; align-items: center;
-    justify-content: space-between;
-    height: 48px;
-  }
-  .nav-brand {
-    font-family: var(--font-head); font-size: 13px;
-    letter-spacing: 3px; text-transform: uppercase;
-    color: var(--c-muted);
-  }
-  .nav-links { display: flex; gap: 4px; }
-  .nav-link {
-    font-family: var(--font-head); font-size: 12px;
-    letter-spacing: 2px; text-transform: uppercase;
-    padding: 6px 14px; border-radius: 4px;
-    text-decoration: none; color: var(--c-muted);
-    border: 1px solid transparent;
-    transition: all 0.15s;
-  }
-  .nav-link:hover { color: var(--c-text); border-color: var(--c-border); }
-  .nav-link.active {
-    color: var(--c-yellow); border-color: rgba(245,200,66,0.3);
-    background: rgba(245,200,66,0.06);
-  }
-
-  .site-nav {
-    position: sticky; top: 0; z-index: 100;
-    background: rgba(14,14,14,0.92);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--c-border);
-  }
-  .site-nav .container {
-    display: flex; align-items: center; gap: 32px; height: 48px;
-  }
-  .nav-brand {
-    font-family: var(--font-head); font-size: 13px;
-    font-weight: 700; letter-spacing: 3px;
-    text-transform: uppercase; color: var(--c-yellow);
-  }
-  .nav-links { display: flex; gap: 4px; }
-  .nav-link {
-    font-family: var(--font-head); font-size: 12px;
-    letter-spacing: 2px; text-transform: uppercase;
-    padding: 6px 14px; border-radius: 4px;
-    color: var(--c-muted); text-decoration: none;
-    transition: all 0.15s;
-  }
-  .nav-link:hover { color: var(--c-text); background: var(--c-mid); }
-  .nav-link.active { color: var(--c-yellow); background: rgba(245,200,66,0.10); }
-
-  /* ─── HERO ───────────────────────────────────────────────────────── */
-  .hero {
-    padding: 48px 0 32px;
-    border-bottom: 1px solid var(--c-border);
-    position: relative;
-    overflow: hidden;
-  }
-  .hero-bg {
-    position: absolute; right: -60px; top: -40px;
-    font-family: var(--font-head); font-size: 280px; font-weight: 700;
-    color: rgba(245,200,66,0.035); line-height: 1; pointer-events: none;
-    letter-spacing: -8px; user-select: none;
-  }
-  .hero-eyebrow {
-    font-family: var(--font-head); font-size: 12px;
-    letter-spacing: 4px; color: var(--c-yellow);
-    text-transform: uppercase; margin-bottom: 12px;
-  }
-  .hero-title {
-    font-family: var(--font-head); font-size: 64px;
-    font-weight: 700; line-height: 0.95; margin-bottom: 12px;
-    letter-spacing: -1.5px;
-  }
-  .hero-title span { color: var(--c-yellow); }
-  .hero-sub {
-    font-size: 15px; color: #999; max-width: 620px;
-    line-height: 1.55;
-  }
-
-  /* ─── STATS BAR ──────────────────────────────────────────────────── */
-  .stats-bar {
-    display: grid; grid-template-columns: repeat(5, 1fr);
-    gap: 0; margin-top: 32px; border-top: 1px solid var(--c-border);
-  }
-  .stat { padding: 18px 24px; border-right: 1px solid var(--c-border); }
-  .stat:last-child { border-right: none; }
-  .stat:first-child { padding-left: 0; }
-  .stat-val {
-    font-family: var(--font-head); font-size: 32px;
-    font-weight: 700; color: var(--c-yellow); line-height: 1;
-  }
-  .stat-label {
-    font-size: 11px; color: var(--c-muted);
-    margin-top: 6px; text-transform: uppercase; letter-spacing: 1.5px;
-  }
-
-  /* ─── LAYOUT ─────────────────────────────────────────────────────── */
-  .section { padding-top: 28px; }
-  .main {
-    padding: 28px 0 0;
-    display: grid; grid-template-columns: 1fr 320px; gap: 28px;
-  }
-  .panel {
-    background: var(--c-card);
-    border: 1px solid var(--c-border);
-    border-radius: 10px;
-    overflow: hidden;
-  }
-  .panel + .panel-stack { margin-top: 28px; }
-  .panel-stack { margin-top: 28px; }
-  .panel-header {
-    padding: 18px 22px 16px;
-    border-bottom: 1px solid var(--c-border);
-    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  }
-  .panel-title {
-    font-family: var(--font-head); font-size: 11px;
-    letter-spacing: 2.5px; color: var(--c-muted);
-    text-transform: uppercase; flex-shrink: 0;
-  }
-  .panel-title .hl { color: var(--c-yellow); }
-  .panel-sub {
-    font-size: 12px; color: var(--c-faint);
-    font-family: var(--font-mono); margin-left: auto;
-  }
-  .panel-body { padding: 22px; }
-  .panel-note {
-    font-size: 12px; color: var(--c-muted); line-height: 1.5;
-    margin-bottom: 16px; max-width: 760px;
-  }
-  .panel-note code {
-    background: #000; padding: 1px 5px; border-radius: 3px;
-    font-family: var(--font-mono); font-size: 11px; color: #cfcfcf;
-  }
-
-  /* ─── CONTROL DECK ───────────────────────────────────────────────── */
-  .control-deck { padding: 20px 22px; }
-  .deck-row {
-    display: flex; align-items: center; gap: 16px;
-    flex-wrap: wrap;
-  }
-  .deck-row + .deck-row {
-    margin-top: 18px; padding-top: 18px;
-    border-top: 1px solid var(--c-border);
-  }
-  .deck-label {
-    font-family: var(--font-head); font-size: 11px;
-    letter-spacing: 2.5px; color: var(--c-muted);
-    text-transform: uppercase; width: 92px; flex-shrink: 0;
-  }
-  .track-tabs { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
-  .tab {
-    padding: 6px 12px; border-radius: 4px;
-    font-family: var(--font-head); font-size: 12px;
-    letter-spacing: 1.5px; text-transform: uppercase;
-    cursor: pointer; border: 1px solid var(--c-border);
-    color: var(--c-muted); background: transparent;
-    transition: all 0.15s;
-  }
-  .tab.active {
-    background: var(--c-yellow); color: #111;
-    font-weight: 700; border-color: var(--c-yellow);
-  }
-  .tab.composite {
-    border-color: rgba(232,67,26,0.5); color: var(--c-accent);
-  }
-  .tab.composite.active {
-    background: var(--c-accent); color: #fff; border-color: var(--c-accent);
-  }
-  .tab:not(.active):hover { border-color: var(--c-border-hi); color: #ddd; }
-
-  .mode-toggle {
-    display: flex; align-items: center; gap: 8px;
-    font-size: 11px; color: var(--c-muted);
-    font-family: var(--font-head); letter-spacing: 1.5px; text-transform: uppercase;
-  }
-  .mode-toggle .switch {
-    position: relative; width: 34px; height: 18px;
-    background: var(--c-mid); border-radius: 10px; cursor: pointer;
-    transition: background 0.15s;
-  }
-  .mode-toggle .switch.on { background: var(--c-yellow); }
-  .mode-toggle .switch::after {
-    content: ''; position: absolute; top: 2px; left: 2px;
-    width: 14px; height: 14px; background: #f0f0f0; border-radius: 50%;
-    transition: transform 0.15s;
-  }
-  .mode-toggle .switch.on::after { transform: translateX(16px); background: #111; }
-
-  .timeline-wrap { flex: 1; min-width: 260px; }
-  .timeline-head {
-    display: flex; justify-content: space-between;
-    align-items: baseline; margin-bottom: 8px;
-  }
-  .timeline-snap {
-    font-family: var(--font-head); font-size: 17px;
-    font-weight: 700; color: var(--c-yellow);
-  }
-  .timeline-slider {
-    width: 100%; height: 6px; background: var(--c-mid);
-    border-radius: 3px; appearance: none; outline: none; cursor: pointer;
-  }
-  .timeline-slider::-webkit-slider-thumb {
-    appearance: none; width: 18px; height: 18px;
-    background: var(--c-yellow); border-radius: 50%;
-    cursor: pointer; border: 3px solid #111;
-  }
-  .timeline-slider::-moz-range-thumb {
-    width: 18px; height: 18px;
-    background: var(--c-yellow); border-radius: 50%;
-    cursor: pointer; border: 3px solid #111;
-  }
-  .timeline-ends {
-    display: flex; justify-content: space-between;
-    font-size: 11px; color: var(--c-faint);
-    font-family: var(--font-mono); margin-top: 6px;
-  }
-  .deck-hint {
-    font-size: 11px; color: var(--c-faint);
-    font-family: var(--font-mono); width: 100%;
-  }
-
-  /* ─── CHART AREA ─────────────────────────────────────────────────── */
-  .chart-wrap { position: relative; width: 100%; height: 420px; margin-top: 8px; }
-  .chart-wrap.tall { height: 460px; }
-
-  /* ─── SEARCH ─────────────────────────────────────────────────────── */
-  .search-box { position: relative; margin-bottom: 14px; }
-  .search-input {
-    width: 100%; background: var(--c-mid);
-    border: 1px solid var(--c-border); border-radius: 6px;
-    padding: 9px 14px 9px 38px;
-    color: var(--c-text); font-family: var(--font-body); font-size: 14px;
-    outline: none; transition: border-color 0.15s;
-  }
-  .search-input:focus { border-color: var(--c-yellow); }
-  .search-input::placeholder { color: var(--c-faint); }
-  .search-icon {
-    position: absolute; left: 14px; top: 50%;
-    transform: translateY(-50%); color: var(--c-faint);
-    font-size: 14px; pointer-events: none;
-  }
-  .autocomplete {
-    position: absolute; top: 100%; left: 0; right: 0;
-    background: var(--c-card); border: 1px solid var(--c-border);
-    border-radius: 6px; margin-top: 4px; max-height: 240px;
-    overflow-y: auto; z-index: 20; display: none;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-  }
-  .autocomplete.open { display: block; }
-  .ac-item {
-    padding: 9px 14px; font-size: 13px;
-    cursor: pointer; color: #ccc;
-    border-bottom: 1px solid var(--c-border);
-  }
-  .ac-item:last-child { border-bottom: none; }
-  .ac-item:hover, .ac-item.focused { background: var(--c-mid); color: #fff; }
-  .ac-item .race-count { color: var(--c-faint); font-size: 11px; float: right; }
-
-  /* ─── PILLS ──────────────────────────────────────────────────────── */
-  .pills {
-    display: flex; flex-wrap: wrap; gap: 6px;
-    margin-bottom: 14px; min-height: 28px;
-  }
-  .pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 4px 10px 4px 11px; border-radius: 20px;
-    font-family: var(--font-head); font-size: 12px;
-    letter-spacing: 0.5px; border: 1px solid;
-    transition: opacity 0.15s;
-  }
-  .pill-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .pill-x {
-    margin-left: 4px; cursor: pointer; opacity: 0.5;
-    font-size: 13px; line-height: 1;
-  }
-  .pill-x:hover { opacity: 1; }
-
-  /* ─── TOP-N LIST ─────────────────────────────────────────────────── */
-  .top-list {
-    display: flex; flex-direction: column; gap: 6px;
-    max-height: 540px; overflow-y: auto; padding-right: 4px;
-  }
-  .top-list::-webkit-scrollbar { width: 6px; }
-  .top-list::-webkit-scrollbar-thumb { background: var(--c-mid); border-radius: 3px; }
-  .top-item {
-    display: grid; grid-template-columns: 28px 1fr auto;
-    gap: 10px; align-items: center;
-    padding: 9px 11px; background: var(--c-mid);
-    border-radius: 6px; border: 1px solid transparent;
-    transition: all 0.15s; cursor: pointer;
-  }
-  .top-item:hover {
-    border-color: rgba(245,200,66,0.3); transform: translateX(2px);
-  }
-  .top-rank {
-    font-family: var(--font-head); font-size: 18px;
-    font-weight: 700; text-align: center;
-  }
-  .top-rank.gold   { color: #F5C842; }
-  .top-rank.silver { color: #C0C0C0; }
-  .top-rank.bronze { color: #CD7F32; }
-  .top-rank.other  { color: var(--c-faint); }
-  .top-name {
-    font-size: 13px; font-weight: 500;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .top-meta {
-    font-size: 11px; color: var(--c-faint); margin-top: 2px;
-    font-family: var(--font-mono);
-  }
-  .top-score {
-    font-family: var(--font-head); font-size: 17px;
-    font-weight: 700; color: var(--c-yellow); text-align: right; line-height: 1;
-  }
-  .top-score-sub {
-    font-size: 10px; color: var(--c-faint);
-    text-align: right; margin-top: 2px; font-family: var(--font-mono);
-  }
-
-  /* ─── HEAD TO HEAD ───────────────────────────────────────────────── */
-  .h2h-grid {
-    display: grid; grid-template-columns: 1fr 92px 1fr;
-    gap: 18px; align-items: stretch;
-  }
-  .h2h-side { display: flex; flex-direction: column; gap: 10px; }
-  .h2h-pick {
-    width: 100%; background: var(--c-mid);
-    border: 1px solid var(--c-border); border-radius: 6px;
-    padding: 10px 12px; color: var(--c-text);
-    font-family: var(--font-body); font-size: 14px; outline: none;
-  }
-  .h2h-pick:focus { border-color: var(--c-yellow); }
-  .h2h-card {
-    background: var(--c-mid); border: 1px solid var(--c-border);
-    border-radius: 8px; padding: 16px; flex: 1;
-  }
-  .h2h-card.left  { border-left: 3px solid var(--c-yellow); }
-  .h2h-card.right { border-right: 3px solid var(--c-accent); }
-  .h2h-name {
-    font-family: var(--font-head); font-size: 20px;
-    font-weight: 700; margin-bottom: 4px;
-  }
-  .h2h-rating {
-    font-family: var(--font-head); font-size: 30px;
-    font-weight: 700; color: var(--c-yellow); line-height: 1;
-  }
-  .h2h-card.right .h2h-rating { color: var(--c-accent); }
-  .h2h-musig {
-    font-family: var(--font-mono); font-size: 11px;
-    color: var(--c-faint); margin-top: 6px;
-  }
-  .h2h-prob-wrap {
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 8px;
-  }
-  .h2h-prob {
-    font-family: var(--font-head); font-size: 26px;
-    font-weight: 700; color: var(--c-text);
-  }
-  .h2h-vs {
-    font-family: var(--font-head); font-size: 12px;
-    color: var(--c-faint); letter-spacing: 2px;
-  }
-  .h2h-bar {
-    width: 100%; height: 10px; border-radius: 5px;
-    background: var(--c-accent); overflow: hidden;
-    margin-top: 16px; display: flex;
-  }
-  .h2h-bar > div:first-child {
-    background: var(--c-yellow); height: 100%;
-    transition: width 0.3s ease;
-  }
-  .h2h-barlabels {
-    display: flex; justify-content: space-between;
-    font-family: var(--font-mono); font-size: 11px;
-    color: var(--c-muted); margin-top: 6px;
-  }
-  .h2h-empty {
-    color: var(--c-faint); font-family: var(--font-mono);
-    font-size: 12px; padding: 20px 0;
-  }
-
-  /* ─── REIGN BAR ──────────────────────────────────────────────────── */
-  .reign-title {
-    font-family: var(--font-head); font-size: 11px;
-    letter-spacing: 2px; color: var(--c-muted);
-    text-transform: uppercase; margin: 24px 0 10px;
-  }
-  .reign-bar {
-    display: flex; width: 100%; height: 40px;
-    border-radius: 6px; overflow: hidden;
-    border: 1px solid var(--c-border);
-  }
-  .reign-seg {
-    height: 100%; display: flex; align-items: center;
-    padding: 0 8px; overflow: hidden; white-space: nowrap;
-    font-family: var(--font-head); font-size: 12px;
-    font-weight: 600; color: #111; cursor: default;
-    border-right: 1px solid rgba(0,0,0,0.35);
-  }
-  .reign-seg:last-child { border-right: none; }
-  .reign-legend {
-    display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px;
-  }
-  .reign-leg-item {
-    display: flex; align-items: center; gap: 6px;
-    font-size: 12px; color: var(--c-muted); font-family: var(--font-mono);
-  }
-  .reign-leg-dot { width: 9px; height: 9px; border-radius: 2px; }
-
-  /* ─── GOAT GRID ──────────────────────────────────────────────────── */
-  .goat-grid {
-    display: grid; grid-template-columns: repeat(5, 1fr);
-    gap: 12px;
-  }
-  .goat-card {
-    background: var(--c-mid); border: 1px solid var(--c-border);
-    border-radius: 8px; padding: 14px 14px 16px;
-    position: relative; overflow: hidden;
-  }
-  .goat-card .goat-rank {
-    font-family: var(--font-head); font-size: 40px;
-    font-weight: 700; line-height: 1; color: var(--c-faint);
-  }
-  .goat-card.r1 { border-color: rgba(245,200,66,0.55);
-                  background: linear-gradient(160deg, rgba(245,200,66,0.10), var(--c-mid) 60%); }
-  .goat-card.r2 { border-color: rgba(192,192,192,0.45);
-                  background: linear-gradient(160deg, rgba(192,192,192,0.09), var(--c-mid) 60%); }
-  .goat-card.r3 { border-color: rgba(205,127,50,0.45);
-                  background: linear-gradient(160deg, rgba(205,127,50,0.10), var(--c-mid) 60%); }
-  .goat-card.r1 .goat-rank { color: #F5C842; }
-  .goat-card.r2 .goat-rank { color: #C0C0C0; }
-  .goat-card.r3 .goat-rank { color: #CD7F32; }
-  .goat-name {
-    font-family: var(--font-head); font-size: 17px;
-    font-weight: 700; margin: 8px 0 2px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .goat-peak {
-    font-family: var(--font-head); font-size: 24px;
-    font-weight: 700; color: var(--c-yellow); line-height: 1.1;
-  }
-  .goat-card.r1 .goat-peak { color: #F5C842; }
-  .goat-meta {
-    font-family: var(--font-mono); font-size: 11px;
-    color: var(--c-faint); margin-top: 6px;
-  }
-
-  /* ─── LOADING ────────────────────────────────────────────────────── */
-  .loader {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    min-height: 50vh; gap: 16px;
-  }
-  .loader-spin {
-    width: 40px; height: 40px; border: 3px solid var(--c-border);
-    border-top-color: var(--c-yellow); border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .loader-text {
-    font-family: var(--font-head); font-size: 13px;
-    color: var(--c-muted); letter-spacing: 2px; text-transform: uppercase;
-  }
-  .error-msg {
-    background: #2a1717; border: 1px solid #5a2828; border-radius: 8px;
-    padding: 18px 22px; margin: 24px 0; color: #f0a8a8;
-    font-family: var(--font-mono); font-size: 13px;
-  }
-  .error-msg .title {
-    color: #ff7a7a; font-weight: 600; margin-bottom: 6px;
-    font-family: var(--font-head); font-size: 14px; letter-spacing: 1px;
-    text-transform: uppercase;
-  }
-
-  /* ─── FOOTER ─────────────────────────────────────────────────────── */
-  footer {
-    border-top: 1px solid var(--c-border);
-    padding: 24px 0 32px; margin-top: 40px;
-    font-size: 12px; color: var(--c-faint);
-    font-family: var(--font-mono);
-  }
-  footer .container {
-    display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap;
-  }
-  footer a { color: var(--c-muted); text-decoration: none; }
-  footer a:hover { color: var(--c-yellow); }
-
-  /* ─── RESPONSIVE ─────────────────────────────────────────────────── */
-  @media (max-width: 1000px) {
-    .main { grid-template-columns: 1fr; }
-    .hero-title { font-size: 48px; }
-    .stats-bar { grid-template-columns: repeat(2, 1fr); }
-    .stat { border-right: none; border-bottom: 1px solid var(--c-border); }
-    .goat-grid { grid-template-columns: repeat(3, 1fr); }
-    .h2h-grid { grid-template-columns: 1fr; }
-  }
-  @media (max-width: 600px) {
-    .hero-title { font-size: 36px; }
-    .hero { padding: 32px 0 24px; }
-    .container { padding: 0 16px; }
-    .panel-body { padding: 16px; }
-    .goat-grid { grid-template-columns: repeat(2, 1fr); }
-    .deck-label { width: 100%; }
-  }
-</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="modulepreload" href="assets/common.js">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-current="page">
+      <svg viewBox="0 0 30 22" aria-hidden="true"><path d="M0 22 10 4l6 10 5-7 9 15z" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/></svg>
+      BT Cycling</a>
+    <nav class="nav" aria-label="Main">
+      <a href="rankings.html">Rankings</a>
+      <a href="riders.html">Riders</a>
+      <a href="compare.html">Compare</a>
+      <a href="all-time.html">All-time</a>
+      <a href="model.html">How it works</a>
+    </nav>
+    <button class="tool" id="find" type="button" aria-label="Find a rider">
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg>
+      <span class="label">Find a rider</span> <kbd>/</kbd></button>
+    <button class="tool" id="theme" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 1.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<section class="hero" aria-labelledby="title">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <h1 id="title">Who is the best rider in the world?</h1>
+      <p class="lede">Every major race since 1946, turned into one rating per rider. Beat strong riders and it goes up. Finish behind weaker ones and it drops.</p>
+      <div class="actions">
+        <a class="btn primary" href="rankings.html">See the rankings</a>
+        <a class="btn" href="compare.html">Compare two riders</a>
+      </div>
+    </div>
+    <div class="leader" id="leader" style="min-height:190px"></div>
+  </div>
+  <div id="profile" style="min-height:160px"></div>
+</section>
 
-<nav class="site-nav">
-  <div class="container">
-    <span class="nav-brand">BT Cycling</span>
-    <div class="nav-links">
-      <a href="index.html" class="nav-link active">Rankings</a>
-      <a href="model.html" class="nav-link">Doc</a>
+<section class="section">
+  <div class="wrap stack">
+    <h2>Best right now, by discipline</h2>
+    <div class="panel board" id="board">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Discipline"></div>
+      <div class="board-main holder" id="top" role="tabpanel" tabindex="0"></div>
     </div>
   </div>
-</nav>
+</section>
 
-<div id="loader" class="loader">
-  <div class="loader-spin"></div>
-  <div class="loader-text">Loading rankings…</div>
-</div>
+<section class="wrap duo">
+  <div class="panel" id="duel" style="min-height:260px"></div>
+  <div class="panel" id="legends" style="min-height:260px"></div>
+</section>
 
-<div id="app" style="display:none;">
-
-  <!-- NAV ──────────────────────────────────────────────────────────── -->
-  <nav class="site-nav">
-    <div class="container nav-inner">
-      <span class="nav-brand">BT Rankings</span>
-      <div class="nav-links">
-        <a class="nav-link active" href="index.html">Explorer</a>
-        <a class="nav-link" href="model.html">Model</a>
-      </div>
+<section class="section">
+  <div class="wrap stack">
+    <h2>How a rating is built</h2>
+    <div class="facts">
+      <div><h3>Who beat whom</h3><p class="muted">Each race is read as a set of duels. Beating a strong rider earns more than beating a weak one, and big races count more.</p></div>
+      <div><h3>Nine separate rankings</h3><p class="muted">Each discipline keeps its own rating next to the overall one, so a sprinter is not judged on climbs alone.</p></div>
+      <div><h3>Doubt is measured</h3><p class="muted">Few races or a long break make a rating less certain. The cautious ranking takes that into account.</p></div>
     </div>
-  </nav>
+    <p><a href="model.html">Read how the model works</a></p>
+  </div>
+</section>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span id="asof"></span>
+    <span>Race results from ProCyclingStats and, since August 2026, <a href="https://en.wikipedia.org/wiki/2026_UCI_World_Tour">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Independent project, not affiliated.</span>
+  </div>
+</footer>
+<noscript><p class="wrap">This site needs JavaScript to load the ratings.</p></noscript>
+<script type="module">
+import { $, h, svg, TRACKS, getHome, getHof, riderLink, riderUrl, sparkline, winChance,
+         pct, num, fmtDate, dayToYear, fail } from './assets/common.js';
 
-  <!-- HERO ─────────────────────────────────────────────────────────── -->
-  <section class="hero">
-    <div class="container" style="position: relative;">
-      <div class="hero-bg">BT</div>
-      <div class="hero-eyebrow" id="heroEyebrow">World Tour</div>
-      <h1 class="hero-title">Time-Aware <span>Bradley–Terry</span><br/>Rider Rankings</h1>
-      <p class="hero-sub">
-        Partial-pairing Bradley–Terry model with calendar-time σ inflation
-        and race-importance τ scaling. Each rider has a (μ, σ) at every point
-        in time across 8 discipline tracks.
-      </p>
+function hero(home) {
+  const { name, d, e } = home.hero;
+  $('#leader').replaceChildren(
+    h('span', { class: 'muted' }, `World number one on ${fmtDate(home.last_race_date)}`),
+    h('a', { href: riderUrl(name) }, name),
+    h('span', { class: 'big' }, num(home.current.ALL.top[0].e)));
 
-      <div class="stats-bar">
-        <div class="stat"><div class="stat-val" id="statRiders">—</div><div class="stat-label">Riders ranked</div></div>
-        <div class="stat"><div class="stat-val" id="statRaces">—</div><div class="stat-label">Races modelled</div></div>
-        <div class="stat"><div class="stat-val" id="statTracks">8</div><div class="stat-label">Discipline tracks</div></div>
-        <div class="stat"><div class="stat-val" id="statSpan">—</div><div class="stat-label">Date range</div></div>
-        <div class="stat"><div class="stat-val" id="statUpdate">—</div><div class="stat-label">Last update</div></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="container">
-
-    <!-- CONTROL DECK ───────────────────────────────────────────────── -->
-    <div class="section">
-      <div class="panel control-deck">
-        <div class="deck-row">
-          <div class="deck-label">Track</div>
-          <div class="track-tabs" id="trackTabs"></div>
-          <div class="mode-toggle">
-            <span>μ−2σ safe</span>
-            <div class="switch" id="modeSwitch"></div>
-          </div>
-        </div>
-        <div class="deck-row">
-          <div class="deck-label">Timeline</div>
-          <div class="timeline-wrap">
-            <div class="timeline-head">
-              <span style="font-family:var(--font-mono);font-size:11px;color:var(--c-faint);">SNAPSHOT</span>
-              <span class="timeline-snap" id="snapLabel">—</span>
-            </div>
-            <input type="range" class="timeline-slider" id="timeSlider"
-                   min="0" max="100" value="100" step="1" />
-            <div class="timeline-ends">
-              <span id="timeStart">—</span>
-              <span id="timeEnd">—</span>
-            </div>
-          </div>
-        </div>
-        <div class="deck-row">
-          <div class="deck-hint">
-            Track + safe toggle drive every panel. The timeline drives the
-            rating chart, the snapshot Top 10 and the head-to-head — but
-            <strong>not</strong> the all-time sections (those always span the
-            full period).
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- MAIN: rating chart + snapshot top 10 ───────────────────────── -->
-    <div class="main">
-      <div class="panel">
-        <div class="panel-header">
-          <span class="panel-title">Rider rating · <span class="hl" id="chartTrackLabel">All races</span></span>
-          <span class="panel-sub" id="chartMetricLabel">μ · normal</span>
-        </div>
-        <div class="panel-body">
-          <div class="search-box">
-            <span class="search-icon">⌕</span>
-            <input class="search-input" id="riderInput"
-                   placeholder="Search and add a rider…" autocomplete="off" />
-            <div class="autocomplete" id="acBox"></div>
-          </div>
-          <div class="pills" id="pills"></div>
-          <div class="chart-wrap" id="plotDiv"></div>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-header">
-          <span class="panel-title">Top 10 · <span class="hl">at snapshot</span></span>
-        </div>
-        <div class="panel-body">
-          <div class="top-list" id="topList"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- HEAD TO HEAD ───────────────────────────────────────────────── -->
-    <div class="panel panel-stack">
-      <div class="panel-header">
-        <span class="panel-title">Head-to-head · <span class="hl" id="h2hTrackLabel">All races</span></span>
-        <span class="panel-sub" id="h2hSnapLabel">—</span>
-      </div>
-      <div class="panel-body">
-        <div class="panel-note">
-          Win probability uses the Thurstone–Mosteller (Bradley–Terry) link:
-          <code>P(A&nbsp;beats&nbsp;B) = Φ( (μA − μB) / √(2β² + σA² + σB²) )</code>.
-          σ already enters the denominator, so the probability is
-          independent of the safe/normal toggle — it reflects the model's
-          genuine uncertainty. β = <span id="betaVal">—</span>.
-          Evaluated live at the selected snapshot for any tracked rider.
-        </div>
-        <div class="h2h-grid">
-          <div class="h2h-side">
-            <input class="h2h-pick" id="h2hA" list="riderList"
-                   placeholder="Rider A…" autocomplete="off" />
-            <div class="h2h-card left" id="h2hCardA"></div>
-          </div>
-          <div class="h2h-prob-wrap">
-            <div class="h2h-vs">WIN&nbsp;PROB</div>
-            <div class="h2h-prob" id="h2hProb">—</div>
-          </div>
-          <div class="h2h-side">
-            <input class="h2h-pick" id="h2hB" list="riderList"
-                   placeholder="Rider B…" autocomplete="off" />
-            <div class="h2h-card right" id="h2hCardB"></div>
-          </div>
-        </div>
-        <div class="h2h-bar" id="h2hBar" style="display:none;">
-          <div id="h2hBarA"></div>
-        </div>
-        <div class="h2h-barlabels" id="h2hBarLabels" style="display:none;">
-          <span id="h2hLblA"></span><span id="h2hLblB"></span>
-        </div>
-        <datalist id="riderList"></datalist>
-      </div>
-    </div>
-
-    <!-- ALL-TIME #1 CLUB ───────────────────────────────────────────── -->
-    <div class="panel panel-stack">
-      <div class="panel-header">
-        <span class="panel-title">The #1 club · <span class="hl" id="clubTrackLabel">All races</span></span>
-        <span class="panel-sub">every rider who ever held #1 · full period</span>
-      </div>
-      <div class="panel-body">
-        <div class="panel-note" id="clubNote"></div>
-        <div class="chart-wrap tall" id="clubPlot"></div>
-        <div class="reign-title">Who wore the #1 jersey — and for how long</div>
-        <div class="reign-bar" id="reignBar"></div>
-        <div class="reign-legend" id="reignLegend"></div>
-      </div>
-    </div>
-
-    <!-- GOAT ───────────────────────────────────────────────────────── -->
-    <div class="panel panel-stack">
-      <div class="panel-header">
-        <span class="panel-title">Greatest of all time · <span class="hl" id="goatTrackLabel">All races</span></span>
-        <span class="panel-sub">highest peak ever recorded · full period</span>
-      </div>
-      <div class="panel-body">
-        <div class="goat-grid" id="goatGrid"></div>
-      </div>
-    </div>
-
-  </section>
-
-  <footer>
-    <div class="container">
-      <div>
-        Time-aware Bradley–Terry · μ-centred 1500, scale ×60 ·
-        τ-base = 25/300 · window = 16
-      </div>
-      <div>
-        <a href="https://github.com/openskill" target="_blank">openskill</a> ·
-        Built with Plotly.js
-      </div>
-    </div>
-  </footer>
-</div>
-
-<div id="errorBox" style="display:none;"></div>
-
-<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist@2.27.0/plotly.min.js"></script>
-<script>
-// ════════════════════════════════════════════════════════════════════════════
-// Configuration & state
-// ════════════════════════════════════════════════════════════════════════════
-const COLORS = ['#F5C842','#E8431A','#4AAFFF','#6DE89A',
-                '#D86CF5','#FF8C42','#FFFFFF','#FF5577'];
-
-const TRACK_LABELS = {
-  ALL: 'All races', /* composite: 'Cumulative', — composite track disabled */
-  sprint: 'Sprint', TT: 'Time trial', cobbles: 'Cobbles',
-  punch: 'Punch', mountain: 'Mountain', GC: 'GC',
-  stage_race: 'Stage race', classics: 'Classics',
-};
-
-// 'composite' (cumulative) track disabled — dropped from the tab order.
-const TRACK_ORDER = ['ALL','GC','stage_race','mountain','classics',
-                     'sprint','punch','cobbles','TT'];
-
-const state = {
-  meta: null,
-  riderSeries: null,    // { rider: { ALL:[{d,m,s}], composite:[{d,v,vs}], ... } }
-  topHistory: null,     // { ALL:[{date,race,top:[],top_safe:[]}], ... }
-  hof: null,            // { ALL:{normal:{reigns,goat},safe:{...}}, ... }
-  activeTrack: 'ALL',
-  safeMode: false,
-  selected: [],         // [{name, color}]
-  timeIdx: null,
-  // display params (from meta)
-  D_BASE: 1500, D_SCALE: 60, MU0: 25, BETA: 25/6,
-  riderColorMap: {},
-};
-
-// ════════════════════════════════════════════════════════════════════════════
-// Data loading
-// ════════════════════════════════════════════════════════════════════════════
-
-// R2 public bucket URL — set this after you create the bucket.
-// For local development, change to './outputs/' instead.
-const DATA_BASE = 'https://pub-81a27de7fbbb4b5e8702070571320681.r2.dev/';
-
-async function loadData() {
-  const [meta, series, hist, hof] = await Promise.all([
-    fetch(DATA_BASE + 'meta.json').then(r => r.json()),
-    fetch(DATA_BASE + 'rider_timeseries.json').then(r => r.json()),
-    fetch(DATA_BASE + 'top_history.json').then(r => r.json()),
-    fetch(DATA_BASE + 'hall_of_fame.json').then(r => r.json()),
-  ]);
-  return { meta, series, hist, hof };
-}
-
-function showError(msg, detail) {
-  document.getElementById('loader').style.display = 'none';
-  const box = document.getElementById('errorBox');
-  box.style.display = 'block';
-  box.innerHTML = `
-    <div class="container">
-      <div class="error-msg">
-        <div class="title">⚠ Could not load data</div>
-        <div>${msg}</div>
-        ${detail ? `<div style="margin-top:10px;opacity:0.7;">${detail}</div>` : ''}
-        <div style="margin-top:12px;opacity:0.7;">
-          Run <code style="background:#000;padding:2px 6px;border-radius:3px;">
-          python model/export_for_web.py</code> first to generate
-          <code style="background:#000;padding:2px 6px;border-radius:3px;">docs/outputs/*.json</code>.
-        </div>
-      </div>
-    </div>`;
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Helpers
-// ════════════════════════════════════════════════════════════════════════════
-const isComposite = () => state.activeTrack === 'composite';
-const metricKey   = () => state.safeMode ? 'safe' : 'normal';
-
-function elo(m, s, z) {
-  return state.D_BASE + state.D_SCALE * ((m - z * s) - state.MU0);
-}
-
-// value plotted / ranked for a timeseries point, respecting track + safe
-function pointValue(p, track) {
-  if (track === 'composite') return state.safeMode ? p.vs : p.v;
-  return elo(p.m, p.s, state.safeMode ? 2 : 0);
-}
-
-function formatDate(s) {
-  return new Date(s).toLocaleDateString('en-GB',
-    { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
-// stable color for any rider (used by the #1-club plot / reign bar)
-function colorFor(name) {
-  if (state.riderColorMap[name]) return state.riderColorMap[name];
-  const idx = Object.keys(state.riderColorMap).length;
-  let c;
-  if (idx < COLORS.length) c = COLORS[idx];
-  else {
-    const h = (idx * 47) % 360;
-    c = `hsl(${h} 70% 60%)`;
+  // The leader's career, drawn like a stage profile.
+  const x0 = d[0], x1 = d.at(-1), lo = Math.min(...e), hi = Math.max(...e);
+  const X = v => (v - x0) / (x1 - x0) * 1000, Y = v => 192 - (v - lo) / (hi - lo) * 180;
+  const ridge = d.map((v, i) => `${i ? 'L' : 'M'}${X(v).toFixed(1)},${Y(e[i]).toFixed(1)}`).join('');
+  const from = Math.ceil(dayToYear(x0)), to = Math.floor(dayToYear(x1));
+  const step = Math.ceil((to - from + 1) / 9);
+  const marks = [];
+  for (let y = from; y <= to; y += step) {
+    const at = (y - dayToYear(x0)) / (dayToYear(x1) - dayToYear(x0)) * 100;
+    if (at > 2 && at < 98) marks.push(h('span', { style: `left:${at}%` }, String(y)));
   }
-  state.riderColorMap[name] = c;
-  return c;
+  $('#profile').replaceChildren(
+    svg('svg', { class: 'profile', viewBox: '0 0 1000 200', preserveAspectRatio: 'none', role: 'img',
+        'aria-label': `${name}: overall rating since ${from - 1}, from ${num(e[0])} to ${num(e.at(-1))}` },
+      svg('path', { class: 'fill', d: `${ridge}L1000,200L0,200Z` }), svg('path', { class: 'ridge', d: ridge })),
+    h('div', { class: 'km' }, h('div', { class: 'marks', 'aria-hidden': 'true' }, marks)));
 }
 
-// P(win) = 0.5·(1 + erf(z/√2)); erf via Abramowitz & Stegun 7.1.26
-function erf(x) {
-  const s = x < 0 ? -1 : 1; x = Math.abs(x);
-  const t = 1 / (1 + 0.3275911 * x);
-  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t
-            - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
-  return s * y;
-}
-function phi(z) { return 0.5 * (1 + erf(z / Math.SQRT2)); }
-
-// rider's (m,s) for a track as of a given snapshot date (carry-forward)
-function ratingAsOf(rider, track, dateStr) {
-  const series = state.riderSeries[rider]?.[track];
-  if (!series || !series.length) return null;
-  let chosen = null;
-  for (const p of series) {
-    if (p.d <= dateStr) chosen = p; else break;
-  }
-  return chosen || series[0];
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Hero stats
-// ════════════════════════════════════════════════════════════════════════════
-function renderHero() {
-  const m = state.meta;
-  document.getElementById('statRiders').textContent = m.qualifying_riders.toLocaleString();
-  document.getElementById('statRaces').textContent  = m.total_races.toLocaleString();
-  document.getElementById('statTracks').textContent = m.tracks.length;
-
-  const first = new Date(m.first_race_date);
-  const last  = new Date(m.last_race_date);
-  const fmt = d => d.toLocaleDateString('en-GB', { year: 'numeric' });
-  document.getElementById('statSpan').textContent = `${fmt(first)}–${fmt(last)}`;
-
-  const upd = new Date(m.generated_at);
-  document.getElementById('statUpdate').textContent =
-    upd.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
-
-  document.getElementById('heroEyebrow').textContent =
-    `World Tour · ${fmt(first)} – ${fmt(last)}`;
-  document.getElementById('betaVal').textContent = state.BETA.toFixed(3);
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Track tabs
-// ════════════════════════════════════════════════════════════════════════════
-function renderTabs() {
-  const container = document.getElementById('trackTabs');
-  const available = TRACK_ORDER.filter(t => t in state.topHistory);
-  container.innerHTML = available.map(t => {
-    const cls = ['tab'];
-    if (t === 'composite') cls.push('composite');
-    if (t === state.activeTrack) cls.push('active');
-    return `<div class="${cls.join(' ')}" data-track="${t}">${TRACK_LABELS[t] || t}</div>`;
-  }).join('');
-  container.querySelectorAll('.tab').forEach(el => {
-    el.addEventListener('click', () => {
-      state.activeTrack = el.dataset.track;
-      state.timeIdx = state.topHistory[state.activeTrack].length - 1;
-      renderTabs();
-      renderTimelineBounds();
-      renderAll();
+function board(home) {
+  const tabs = $('#tabs'), keys = Object.keys(TRACKS);
+  function select(track, focus) {
+    keys.forEach((k, i) => {
+      tabs.children[i].setAttribute('aria-selected', String(k === track));
+      tabs.children[i].tabIndex = k === track ? 0 : -1;
+      if (k === track && focus) tabs.children[i].focus();
     });
-  });
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Search & pills (rating chart)
-// ════════════════════════════════════════════════════════════════════════════
-function getAllRiders() { return Object.keys(state.riderSeries).sort(); }
-
-function setupSearch() {
-  const input  = document.getElementById('riderInput');
-  const acBox  = document.getElementById('acBox');
-  const allRiders = getAllRiders();
-  let focusedIdx = -1;
-
-  function filterRiders(q) {
-    if (!q) return [];
-    const ql = q.toLowerCase();
-    return allRiders
-      .filter(r => r.toLowerCase().includes(ql)
-                && !state.selected.find(s => s.name === r))
-      .slice(0, 8);
+    const cur = home.current[track];
+    $('#top').setAttribute('aria-labelledby', 'tab-' + track);
+    $('#top').replaceChildren(
+      h('div', { class: 'row-head' }, h('h3', {}, TRACKS[track][0]), h('span', { class: 'muted small' }, TRACKS[track][1])),
+      h('div', { class: 'scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, h('span', { class: 'sr' }, 'Rank')), h('th', {}, 'Rider'),
+          h('th', { class: 'hide-s' }, 'Last two years'), h('th', { class: 'r hide-s' }, 'Races'), h('th', { class: 'r' }, 'Rating'))),
+        h('tbody', {}, cur.top.map((r, i) => h('tr', { class: i ? null : 'first' },
+          h('td', { class: 'rank' }, h('span', {}, String(i + 1))), h('td', {}, riderLink(r.name)),
+          h('td', { class: 'hide-s' }, sparkline(r.spark, `Rating from ${num(r.spark[0])} to ${num(r.spark.at(-1))}`)),
+          h('td', { class: 'r muted hide-s' }, num(r.races)), h('td', { class: 'r rating' }, num(r.e))))))),
+      h('p', { class: 'small muted' }, `After the latest race of this type, ${fmtDate(cur.date)}. `,
+        h('a', { href: `rankings.html?d=${track}` }, 'See this ranking at any date since 1946')));
   }
-  function renderAC(matches) {
-    if (!matches.length) { acBox.classList.remove('open'); return; }
-    acBox.innerHTML = matches.map(r => {
-      const tk = isComposite() ? 'composite' : state.activeTrack;
-      const series = state.riderSeries[r][tk] || state.riderSeries[r]['ALL'];
-      const n = series ? series.length : 0;
-      return `<div class="ac-item" data-name="${r}">
-                ${r}<span class="race-count">${n} pts</span></div>`;
-    }).join('');
-    acBox.classList.add('open');
-    focusedIdx = -1;
-  }
-  input.addEventListener('input', () => renderAC(filterRiders(input.value.trim())));
-  input.addEventListener('focus', () => {
-    if (input.value.trim()) renderAC(filterRiders(input.value.trim()));
+  tabs.replaceChildren(...keys.map(k => h('button', { type: 'button', role: 'tab', id: 'tab-' + k, 'aria-controls': 'top',
+      onclick: () => select(k) },
+    h('b', {}, TRACKS[k][0]), h('span', {}, home.current[k].top[0].name))));
+  tabs.addEventListener('keydown', e => {
+    const dir = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!dir) return;
+    e.preventDefault();
+    const i = keys.findIndex((_, j) => tabs.children[j].getAttribute('aria-selected') === 'true');
+    select(keys[(i + dir + keys.length) % keys.length], true);
   });
-  input.addEventListener('keydown', e => {
-    const items = acBox.querySelectorAll('.ac-item');
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      focusedIdx = Math.min(focusedIdx + 1, items.length - 1);
-      items.forEach((it, i) => it.classList.toggle('focused', i === focusedIdx));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      focusedIdx = Math.max(focusedIdx - 1, 0);
-      items.forEach((it, i) => it.classList.toggle('focused', i === focusedIdx));
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const pick = focusedIdx >= 0 ? items[focusedIdx] : items[0];
-      if (pick) addRider(pick.dataset.name);
-    } else if (e.key === 'Escape') {
-      acBox.classList.remove('open');
-    }
-  });
-  acBox.addEventListener('click', e => {
-    const item = e.target.closest('.ac-item');
-    if (item) addRider(item.dataset.name);
-  });
-  document.addEventListener('click', e => {
-    if (!e.target.closest('.search-box')) acBox.classList.remove('open');
-  });
+  select('ALL');
 }
 
-function addRider(name) {
-  if (state.selected.find(s => s.name === name)) return;
-  if (state.selected.length >= 8) return;
-  const used = new Set(state.selected.map(s => s.color));
-  const color = COLORS.find(c => !used.has(c)) || COLORS[0];
-  state.selected.push({ name, color });
-  document.getElementById('riderInput').value = '';
-  document.getElementById('acBox').classList.remove('open');
-  renderPills();
-  updatePlot();
-}
-
-function removeRider(name) {
-  state.selected = state.selected.filter(s => s.name !== name);
-  renderPills();
-  updatePlot();
-}
-window.removeRider = removeRider;
-
-function renderPills() {
-  document.getElementById('pills').innerHTML = state.selected.map(s => `
-    <span class="pill" style="border-color:${s.color}55; background:${s.color}14; color:${s.color};">
-      <span class="pill-dot" style="background:${s.color};"></span>
-      ${s.name}
-      <span class="pill-x" onclick="removeRider('${s.name.replace(/'/g, "\\'")}')">×</span>
-    </span>`).join('');
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Plotly — shared layout + linear interpolation everywhere
-// ════════════════════════════════════════════════════════════════════════════
-function baseLayout(yTitle) {
-  return {
-    paper_bgcolor: 'rgba(0,0,0,0)',
-    plot_bgcolor:  'rgba(0,0,0,0)',
-    margin: { t: 18, b: 50, l: 60, r: 16 },
-    font:   { family: 'Barlow, sans-serif', color: '#888', size: 12 },
-    xaxis: {
-      showgrid: false, zeroline: false,
-      tickfont: { size: 11, color: '#777' },
-      linecolor: 'rgba(255,255,255,0.1)', tickcolor: 'rgba(255,255,255,0.1)',
-    },
-    yaxis: {
-      showgrid: true, gridcolor: 'rgba(255,255,255,0.05)', zeroline: false,
-      tickfont: { size: 11, color: '#777' },
-      title: { text: yTitle, font: { size: 11, color: '#888' }, standoff: 14 },
-    },
-    legend: {
-      orientation: 'h', x: 0, y: -0.18,
-      font: { size: 12, color: '#bbb' }, bgcolor: 'rgba(0,0,0,0)',
-    },
-    hovermode: 'x unified',
-    hoverlabel: {
-      bgcolor: '#1a1a1a', bordercolor: 'rgba(255,255,255,0.12)',
-      font: { color: '#f0f0f0', family: 'Barlow', size: 13 },
-    },
+function duel(home) {
+  const row = track => {
+    const [a, b] = home.current[track].top, p = winChance(a, b, home.params.beta_points);
+    return h('a', { class: 'versus', style: 'text-decoration:none', href: `compare.html?a=${encodeURIComponent(a.name)}&b=${encodeURIComponent(b.name)}` },
+      h('span', { class: 'small muted' }, TRACKS[track][0]),
+      h('div', { class: 'names' },
+        h('div', {}, h('span', { class: 'key', style: 'background:var(--s1)' }), a.name, ' ', h('span', { class: 'rating' }, pct(p))),
+        h('div', {}, h('span', { class: 'key', style: 'background:var(--s2)' }), b.name, ' ', h('span', { class: 'rating' }, pct(1 - p)))),
+      h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${p * 100}%` }), h('i')));
   };
-}
-const PLOT_CONFIG = { responsive: true, displayModeBar: false };
-
-function yAxisTitle() {
-  return isComposite()
-    ? 'Composite z-score (cross-discipline)'
-    : 'Rating (ELO-like, base 1500)';
+  $('#duel').replaceChildren(
+    h('h2', {}, 'If they raced tomorrow'),
+    h('p', { class: 'muted' }, 'The two best in three disciplines, and the chance that one finishes ahead of the other.'),
+    row('GC'), row('TT'), row('sprint'),
+    h('p', {}, h('a', { href: 'compare.html' }, 'Pick any two riders')));
 }
 
-function traceFor(name, color, withMarkers) {
-  const tk = isComposite() ? 'composite' : state.activeTrack;
-  const series = state.riderSeries[name]?.[tk];
-  if (!series || !series.length) return null;
-  return {
-    x: series.map(p => p.d),
-    y: series.map(p => pointValue(p, tk)),
-    name,
-    type: 'scatter',
-    mode: withMarkers ? 'lines+markers' : 'lines',
-    line: { color, width: 2.4, shape: 'linear' },     // linear, no spline
-    marker: { size: 4, color },
-    hovertemplate: isComposite()
-      ? '<b>%{fullData.name}</b><br>%{x}<br>z: <b>%{y:.3f}</b><extra></extra>'
-      : '<b>%{fullData.name}</b><br>%{x}<br>Rating: <b>%{y:,.0f}</b><extra></extra>',
-  };
+async function legends() {
+  const el = $('#legends');
+  try {
+    const { safe } = await getHof('ALL');
+    el.replaceChildren(
+      h('h2', {}, 'The highest peaks since 1946'),
+      h('p', { class: 'muted' }, 'Best overall rating ever reached, counted cautiously.'),
+      h('table', {}, h('tbody', {}, safe.goat.slice(0, 5).map((r, i) => h('tr', { class: i ? null : 'first' },
+        h('td', { class: 'rank' }, h('span', {}, String(i + 1))), h('td', {}, riderLink(r.name)),
+        h('td', { class: 'r muted' }, r.date.slice(0, 4)), h('td', { class: 'r rating' }, num(r.e - 2 * r.s)))))),
+      h('p', {}, h('a', { href: 'all-time.html' }, 'All-time lists and every reign at number one')));
+  } catch (err) { fail(el, err); }
 }
 
-let mainInit = false;
-function updatePlot() {
-  document.getElementById('chartTrackLabel').textContent =
-    TRACK_LABELS[state.activeTrack] || state.activeTrack;
-  document.getElementById('chartMetricLabel').textContent =
-    isComposite()
-      ? (state.safeMode ? 'composite · safe' : 'composite · normal')
-      : (state.safeMode ? 'μ−2σ · safe' : 'μ · normal');
-
-  const data = [];
-  state.selected.forEach(s => {
-    const tr = traceFor(s.name, s.color, true);
-    if (tr) data.push(tr);
-  });
-
-  const snap = state.topHistory[state.activeTrack][state.timeIdx];
-  const layout = baseLayout(yAxisTitle());
-  layout.shapes = [];
-  if (!isComposite()) {
-    layout.shapes.push({
-      type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y',
-      y0: state.D_BASE, y1: state.D_BASE,
-      line: { color: 'rgba(255,255,255,0.15)', width: 1, dash: 'dot' },
-    });
-  } else {
-    layout.shapes.push({
-      type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: 0, y1: 0,
-      line: { color: 'rgba(255,255,255,0.15)', width: 1, dash: 'dot' },
-    });
-  }
-  if (snap) layout.shapes.push({
-    type: 'line', xref: 'x', x0: snap.date, x1: snap.date,
-    yref: 'paper', y0: 0, y1: 1,
-    line: { color: '#F5C842', width: 1, dash: 'dash' }, opacity: 0.4,
-  });
-
-  if (!mainInit) { Plotly.newPlot('plotDiv', data, layout, PLOT_CONFIG); mainInit = true; }
-  else            { Plotly.react('plotDiv', data, layout, PLOT_CONFIG); }
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Snapshot Top 10  (track + safe + slider)
-// ════════════════════════════════════════════════════════════════════════════
-function renderTopList() {
-  const hist = state.topHistory[state.activeTrack];
-  const el = document.getElementById('topList');
-  if (!hist || !hist.length) {
-    el.innerHTML = `<div style="padding:20px;color:#666;font-family:var(--font-mono);font-size:12px;">No data for this track.</div>`;
-    return;
-  }
-  const snap = hist[state.timeIdx];
-  const rows = (state.safeMode ? snap.top_safe : snap.top) || [];
-  const rankClass = i => i === 0 ? 'gold' : i === 1 ? 'silver' :
-                         i === 2 ? 'bronze' : 'other';
-  if (!rows.length) {
-    el.innerHTML = `<div style="padding:20px;color:#666;font-family:var(--font-mono);font-size:12px;">No qualifying riders yet at this snapshot.</div>`;
-    return;
-  }
-  el.innerHTML = rows.map((r, i) => {
-    const isC = isComposite();
-    const score = isC ? r.val.toFixed(2)
-                       : Math.round(state.safeMode ? r.low : r.elo).toLocaleString();
-    const sub = isC ? `${r.races} races`
-                     : (state.safeMode ? `μ ${Math.round(r.elo)}`
-                                       : `low ${Math.round(r.low)}`);
-    return `<div class="top-item" data-rider="${r.name.replace(/"/g,'&quot;')}">
-      <div class="top-rank ${rankClass(i)}">${i + 1}</div>
-      <div>
-        <div class="top-name">${r.name}</div>
-        <div class="top-meta">${isC ? 'composite' : r.races + ' races'}</div>
-      </div>
-      <div>
-        <div class="top-score">${score}</div>
-        <div class="top-score-sub">${sub}</div>
-      </div>
-    </div>`;
-  }).join('');
-  el.querySelectorAll('.top-item').forEach(d =>
-    d.addEventListener('click', () => addRider(d.dataset.rider)));
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Timeline (track + safe + slider — drives chart, top10, head-to-head)
-// ════════════════════════════════════════════════════════════════════════════
-function renderTimelineBounds() {
-  const hist = state.topHistory[state.activeTrack];
-  const slider = document.getElementById('timeSlider');
-  slider.min = 0;
-  slider.max = Math.max(hist.length - 1, 0);
-  slider.value = state.timeIdx;
-  updateSnapLabel();
-  document.getElementById('timeStart').textContent = formatDate(hist[0].date);
-  document.getElementById('timeEnd').textContent =
-    formatDate(hist[hist.length - 1].date);
-}
-function currentSnap() {
-  return state.topHistory[state.activeTrack][state.timeIdx];
-}
-function updateSnapLabel() {
-  const snap = currentSnap();
-  document.getElementById('snapLabel').textContent =
-    `${formatDate(snap.date)} · ${snap.race}`;
-}
-function setupTimeline() {
-  const slider = document.getElementById('timeSlider');
-  slider.addEventListener('input', () => {
-    state.timeIdx = parseInt(slider.value);
-    updateSnapLabel();
-    renderTopList();
-    updatePlot();
-    renderHeadToHead();   // slider affects H2H
-  });
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Safe toggle (affects everything)
-// ════════════════════════════════════════════════════════════════════════════
-function setupModeToggle() {
-  const sw = document.getElementById('modeSwitch');
-  sw.addEventListener('click', () => {
-    state.safeMode = !state.safeMode;
-    sw.classList.toggle('on', state.safeMode);
-    renderAll();
-  });
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Head-to-head (online — track + safe + slider)
-// ════════════════════════════════════════════════════════════════════════════
-function setupHeadToHead() {
-  const dl = document.getElementById('riderList');
-  dl.innerHTML = getAllRiders().map(r => `<option value="${r}">`).join('');
-  ['h2hA', 'h2hB'].forEach(id =>
-    document.getElementById(id).addEventListener('change', renderHeadToHead));
-  // sensible defaults
-  const pref = ['Pogačar Tadej', 'Vingegaard Jonas', 'Evenepoel Remco',
-                'van der Poel Mathieu'].filter(n => state.riderSeries[n]);
-  const all = getAllRiders();
-  document.getElementById('h2hA').value = pref[0] || all[0] || '';
-  document.getElementById('h2hB').value = pref[1] || all[1] || '';
-}
-
-function renderHeadToHead() {
-  const track = state.activeTrack;
-  const snap = currentSnap();
-  document.getElementById('h2hTrackLabel').textContent =
-    TRACK_LABELS[track] || track;
-  document.getElementById('h2hSnapLabel').textContent =
-    `snapshot · ${formatDate(snap.date)}`;
-
-  const cardA = document.getElementById('h2hCardA');
-  const cardB = document.getElementById('h2hCardB');
-  const probEl = document.getElementById('h2hProb');
-  const bar = document.getElementById('h2hBar');
-  const lbls = document.getElementById('h2hBarLabels');
-
-  if (isComposite()) {
-    cardA.innerHTML = cardB.innerHTML =
-      `<div class="h2h-empty">The cumulative score has no σ, so a
-       Bradley–Terry win probability isn't defined here. Pick a
-       discipline track for head-to-head.</div>`;
-    probEl.textContent = '—';
-    bar.style.display = lbls.style.display = 'none';
-    return;
-  }
-
-  const nameA = document.getElementById('h2hA').value.trim();
-  const nameB = document.getElementById('h2hB').value.trim();
-  const rA = nameA ? ratingAsOf(nameA, track, snap.date) : null;
-  const rB = nameB ? ratingAsOf(nameB, track, snap.date) : null;
-
-  function card(name, r, side) {
-    if (!name) return `<div class="h2h-empty">Pick a rider.</div>`;
-    if (!r) return `<div class="h2h-empty">${name} has no result in
-                    “${TRACK_LABELS[track]}” by this snapshot.</div>`;
-    const z = state.safeMode ? 2 : 0;
-    return `<div class="h2h-name">${name}</div>
-      <div class="h2h-rating">${Math.round(elo(r.m, r.s, z)).toLocaleString()}</div>
-      <div class="h2h-musig">μ ${r.m.toFixed(2)} · σ ${r.s.toFixed(2)} ·
-        ${side} · as of ${formatDate(r.d)}</div>`;
-  }
-  cardA.innerHTML = card(nameA, rA, 'A');
-  cardB.innerHTML = card(nameB, rB, 'B');
-
-  if (!rA || !rB || nameA === nameB) {
-    probEl.textContent = '—';
-    bar.style.display = lbls.style.display = 'none';
-    return;
-  }
-  // BT formula: always raw μ — σ already enters the denominator
-  const denom = Math.sqrt(2 * state.BETA * state.BETA
-                          + rA.s * rA.s + rB.s * rB.s);
-  const pA = phi((rA.m - rB.m) / denom);
-  const pct = Math.round(pA * 1000) / 10;
-
-  probEl.innerHTML =
-    `<span style="color:var(--c-yellow)">${pct}%</span>` +
-    ` <span style="color:var(--c-faint);font-size:14px">vs</span> ` +
-    `<span style="color:var(--c-accent)">${(100 - pct).toFixed(1)}%</span>`;
-  bar.style.display = 'flex';
-  lbls.style.display = 'flex';
-  document.getElementById('h2hBarA').style.width = pct + '%';
-  document.getElementById('h2hLblA').textContent = `${nameA} ${pct}%`;
-  document.getElementById('h2hLblB').textContent =
-    `${(100 - pct).toFixed(1)}% ${nameB}`;
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// The #1 club  (track + safe — NOT slider)
-// ════════════════════════════════════════════════════════════════════════════
-let clubInit = false;
-function renderClub() {
-  const track = state.activeTrack;
-  const hof = state.hof[track]?.[metricKey()];
-  document.getElementById('clubTrackLabel').textContent =
-    TRACK_LABELS[track] || track;
-
-  const reigns = (hof && hof.reigns) ? hof.reigns : [];
-  const names = [];
-  reigns.forEach(r => { if (!names.includes(r.name)) names.push(r.name); });
-
-  document.getElementById('clubNote').innerHTML = names.length
-    ? `${names.length} rider${names.length > 1 ? 's' : ''} held the #1 spot in
-       <strong>${TRACK_LABELS[track]}</strong> under the
-       ${state.safeMode ? 'safe (μ−2σ)' : 'normal (μ)'} metric over the full
-       period. Lines below are full carried-forward trajectories.`
-    : `No #1 history for this track/metric.`;
-
-  const tk = track === 'composite' ? 'composite' : track;
-  const data = names.map(n => {
-    // Drop synthetic inactivity-decay points (p.x): the #1-club lines should
-    // stop where each rider actually stopped racing, not trail down to "now".
-    const series = (state.riderSeries[n]?.[tk] || []).filter(p => !p.x);
-    if (!series.length) return null;
-    return {
-      x: series.map(p => p.d),
-      y: series.map(p => pointValue(p, tk)),
-      name: n, type: 'scatter', mode: 'lines',
-      line: { color: colorFor(n), width: 2, shape: 'linear' },
-      hovertemplate: track === 'composite'
-        ? '<b>%{fullData.name}</b><br>%{x}<br>z: <b>%{y:.3f}</b><extra></extra>'
-        : '<b>%{fullData.name}</b><br>%{x}<br>Rating: <b>%{y:,.0f}</b><extra></extra>',
-    };
-  }).filter(Boolean);
-
-  const layout = baseLayout(yAxisTitle());
-  layout.autosize = true;
-  layout.shapes = [{
-    type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y',
-    y0: track === 'composite' ? 0 : state.D_BASE,
-    y1: track === 'composite' ? 0 : state.D_BASE,
-    line: { color: 'rgba(255,255,255,0.15)', width: 1, dash: 'dot' },
-  }];
-  if (!clubInit) { Plotly.newPlot('clubPlot', data, layout, PLOT_CONFIG); clubInit = true; }
-  else            { Plotly.react('clubPlot', data, layout, PLOT_CONFIG); }
-  Plotly.Plots.resize('clubPlot');
-
-  renderReignBar(reigns);
-}
-
-function renderReignBar(reigns) {
-  const barEl = document.getElementById('reignBar');
-  const legEl = document.getElementById('reignLegend');
-  if (!reigns.length) {
-    barEl.innerHTML =
-      `<div style="padding:10px;color:#666;font-family:var(--font-mono);font-size:12px;">No reigns.</div>`;
-    legEl.innerHTML = '';
-    return;
-  }
-  const total = reigns.reduce((a, r) => a + Math.max(r.days, 1), 0);
-  barEl.innerHTML = reigns.map(r => {
-    const w = Math.max(r.days, 1) / total * 100;
-    const c = colorFor(r.name);
-    const title = `${r.name} · ${formatDate(r.start)} → ${formatDate(r.end)} · ${r.days} d`;
-    const label = w > 6 ? r.name : '';
-    return `<div class="reign-seg" style="width:${w}%;background:${c};" title="${title}">${label}</div>`;
-  }).join('');
-
-  const seen = [];
-  reigns.forEach(r => { if (!seen.includes(r.name)) seen.push(r.name); });
-  legEl.innerHTML = seen.map(n => {
-    const tot = reigns.filter(r => r.name === n)
-                      .reduce((a, r) => a + r.days, 0);
-    return `<span class="reign-leg-item">
-      <span class="reign-leg-dot" style="background:${colorFor(n)};"></span>
-      ${n} · ${tot} d</span>`;
-  }).join('');
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// GOAT  (track + safe — NOT slider)
-// ════════════════════════════════════════════════════════════════════════════
-function renderGoat() {
-  const track = state.activeTrack;
-  const hof = state.hof[track]?.[metricKey()];
-  document.getElementById('goatTrackLabel').textContent =
-    TRACK_LABELS[track] || track;
-  const grid = document.getElementById('goatGrid');
-  const goat = (hof && hof.goat) ? hof.goat : [];
-  if (!goat.length) {
-    grid.innerHTML =
-      `<div style="grid-column:1/-1;padding:20px;color:#666;font-family:var(--font-mono);font-size:12px;">No data for this track/metric.</div>`;
-    return;
-  }
-  const isC = track === 'composite';
-  grid.innerHTML = goat.slice(0, 10).map((g, i) => {
-    const rk = i + 1;
-    const cls = rk === 1 ? 'r1' : rk === 2 ? 'r2' : rk === 3 ? 'r3' : '';
-    const peak = isC ? g.peak.toFixed(2)
-                      : Math.round(g.peak).toLocaleString();
-    return `<div class="goat-card ${cls}">
-      <div class="goat-rank">${rk}</div>
-      <div class="goat-name">${g.name}</div>
-      <div class="goat-peak">${peak}</div>
-      <div class="goat-meta">peak ${formatDate(g.date)}<br>${g.races} races</div>
-    </div>`;
-  }).join('');
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Orchestration
-// ════════════════════════════════════════════════════════════════════════════
-function renderAll() {
-  updatePlot();
-  renderTopList();
-  renderHeadToHead();
-  renderClub();
-  renderGoat();
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Boot
-// ════════════════════════════════════════════════════════════════════════════
-async function init() {
-  let data;
-  try { data = await loadData(); }
-  catch (err) {
-    showError('Failed to fetch the rankings JSON files.',
-              err && err.message ? err.message : '');
-    console.error(err);
-    return;
-  }
-
-  state.meta        = data.meta;
-  state.riderSeries = data.series;
-  state.topHistory  = data.hist;
-  state.hof         = data.hof;
-
-  const p = data.meta.params || {};
-  state.D_BASE  = p.display_base  ?? 1500;
-  state.D_SCALE = p.display_scale ?? 60;
-  state.MU0     = p.mu_init       ?? 25;
-  state.BETA    = p.beta          ?? (25 / 6);
-
-  state.activeTrack = 'ALL';
-  state.timeIdx     = state.topHistory['ALL'].length - 1;
-
-  renderHero();
-  renderTabs();
-  renderTimelineBounds();
-  setupSearch();
-  setupTimeline();
-  setupModeToggle();
-  setupHeadToHead();
-
-  const defaults = ['Pogačar Tadej', 'Vingegaard Jonas',
-                    'Evenepoel Remco', 'van der Poel Mathieu'];
-  defaults.forEach(name => {
-    if (state.riderSeries[name])
-      state.selected.push({ name, color: COLORS[state.selected.length] });
-  });
-  renderPills();
-  renderAll();
-
-  document.getElementById('loader').style.display = 'none';
-  document.getElementById('app').style.display = 'block';
-}
-
-init();
+try {
+  const home = await getHome();
+  hero(home); board(home); duel(home); legends();
+} catch (err) { fail($('#top'), err); $('#duel').hidden = $('#legends').hidden = true; $('#profile').style.minHeight = 0; }
 </script>
 </body>
 </html>

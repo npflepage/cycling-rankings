@@ -1,131 +1,109 @@
-# Cycling BT Rankings · World Tour 2019–2026
+# BT Cycling
 
-Time-aware Bradley–Terry (Partial Pairing) rider rankings, rendered as a
-static dashboard on GitHub Pages.
+Ratings for professional road cyclists, built from race results since 1946 and
+published as a static website: overall and in eight disciplines, for any date.
 
-## What it does
+The model is explained in plain words on the site itself, in
+[docs/model.html](docs/model.html).
 
-1. **`Cycling_BT_TimeAware.ipynb`** — your existing notebook builds the
-   `BTEngine` and `BTEngineMultiTrack` from the per-year JSON race files.
-2. **`model/export_for_web.py`** — the *same* engine logic, refactored
-   into a CLI script. Loads `data/*.json`, runs the cumulative engine, the
-   8 per-track engines and the cross-discipline **composite** trajectory,
-   then writes 4 lightweight JSON files into `docs/outputs/`.
-3. **`docs/index.html`** — single-file static dashboard. Fetches the four
-   JSON files on load and renders the interactive chart, snapshot Top 10,
-   a live head-to-head calculator, the "#1 club", and an all-time GOAT
-   board. No backend, no build step.
+## Everyday use
 
-## Repo layout
+You need [uv](https://docs.astral.sh/uv/) and, for publishing, the AWS CLI.
 
-```
-.
-├── data/                        ← per-year race data (one JSON per year)
-│   ├── 2019.json … 2026.json
-├── model/
-│   └── export_for_web.py        ← runs the model, writes JSON exports
-├── docs/                        ← what GitHub Pages serves
-│   ├── index.html               ← the landing page
-│   └── outputs/                 ← generated
-│       ├── meta.json
-│       ├── rider_timeseries.json
-│       ├── top_history.json
-│       └── hall_of_fame.json
-└── Cycling_BT_TimeAware.ipynb   ← your original notebook (untouched)
-```
+| Task | Command |
+|---|---|
+| Add new results for a season | `./scripts/update.sh 2026` |
+| Rebuild the ratings (about 2 minutes) | `uv run python model/export_for_web.py` |
+| Look at the site locally | `uv run python -m http.server 8000 --directory docs` |
+| Run the checks | `uv run python -m unittest discover -s tests` |
+| Rebuild and upload the data | `./scripts/deploy.sh` |
 
-## Quick start (locally)
+`update.sh` expects the scraper in `../PCS_scraper`; set `PCS_SCRAPER_DIR` if it
+is elsewhere. It downloads only what is new, then merges into `data/<year>.json`.
+A race already present, even under a new id, is never added twice, and corrected
+results replace the old ones.
+
+PCS refuses automated downloads at times (error 403). Do not retry in a loop.
+Wikipedia can fill the gap: it has an open licence and an official API.
 
 ```bash
-pip install openskill numpy
-python model/export_for_web.py --data-dir ./data --out-dir ./docs/outputs
-cd docs && python -m http.server 8000      # → http://localhost:8000
+uv run python scripts/import_wikipedia.py scripts/wikipedia_2026.json --out /tmp/wiki.json
+uv run python scripts/merge_results.py /tmp/wiki.json data/2026.json
 ```
 
-## Deploying to GitHub Pages
+It mostly lists the top 10 only, so those races are marked `"partial": true` and
+link their source page. Full results merged later replace them. All races after
+26 July 2026 were added this way. Wikipedia text is CC BY-SA 4.0: keep the
+credit in the site footer.
 
-Settings → Pages → Deploy from a branch → `main` → `/docs`. Live in ~1 min
-at `https://<user>.github.io/<repo>/`.
+`deploy.sh` uploads the data to Cloudflare R2. It needs `.env.r2`: copy
+`.env.r2.template` and fill it in. The pages in `docs/` go live when they are
+pushed to `main`. When both changed, deploy the data first.
 
-## The four JSON exports
-
-| File                    | Purpose                                                                 |
-|-------------------------|-------------------------------------------------------------------------|
-| `meta.json`             | stats bar, params (incl. `beta`, display scale), composite config       |
-| `rider_timeseries.json` | per-rider `{d, m, s}` per track + `{d, v, vs}` for the composite        |
-| `top_history.json`      | per snapshot, `top` (μ order) **and** `top_safe` (μ−2σ order)           |
-| `hall_of_fame.json`     | per track: #1 `reigns` + all-time `goat`, for `normal` and `safe`       |
-
-### Why these, and what's computed where
-
-- The timeseries stores **raw (μ, σ)**, not display ELO. The page derives
-  the ELO / safe-ELO line itself, so the **safe toggle redraws instantly**,
-  and — more importantly — it can run the **head-to-head win probability
-  online** for *any* pair without a precomputed O(n²) matrix.
-- Anything that depends only on *(track, metric)* and is expensive
-  (per-snapshot rankings, #1 reigns, all-time peaks, the composite) is
-  baked into static JSON so the page stays a dumb fast renderer.
-
-### Head-to-head probability
-
-Uses the Thurstone–Mosteller link (openskill's `predict_win`), which
-accounts for **both** riders' uncertainty:
+## Layout
 
 ```
-P(A beats B) = Φ( (rA − rB) / sqrt(2·β² + σA² + σB²) )
-r = μ − z·σ        (z = 2 in safe mode, else 0)
+data/<year>.json            race results, one file per season
+model/export_for_web.py     rates every race and writes the site's data
+scripts/                    update.sh, merge_results.py, import_wikipedia.py, deploy.sh
+tests/                      checks on the model, the merge and the data files
+docs/                       the website, no build step
+  index.html                landing page
+  rankings.html             top 10 at any date
+  riders.html               rider profiles and career charts
+  compare.html              head-to-head chances
+  all-time.html             highest peaks and reigns at number one
+  model.html                how the model works
+  assets/                   shared styles and scripts
+  outputs/v2/               generated data, not in git
 ```
 
-β is exported in `meta.params.beta`; Φ is the normal CDF (an `erf`
-approximation in JS). Evaluated live at the selected snapshot.
+## Generated data
 
-## The composite ("Cumulative") score
+Pages load only the files they need. On localhost they read `docs/outputs/v2/`,
+elsewhere the R2 bucket (`DATA` in `docs/assets/common.js`).
 
-The 8 BT tracks overlap (`classics ⊃ punch`, `stage_race ⊃ GC`, …), so the
-composite is built only from the **disjoint type tracks**:
+| File | Content |
+|---|---|
+| `home.json` | current top 10s, model settings, data version |
+| `riders.json` | rider index; the row number is the rider id |
+| `races.json` | race index; the row number is the race id |
+| `riders/<n>.json` | full histories, 32 riders per file |
+| `top/<track>.json` | weekly top 10 |
+| `hof/<track>.json` | all-time peaks and reigns at number one |
 
-```
-cobbles · punch · mountain · sprint · GC
-```
+Every request except `home.json` carries `?v=<generated_at>`, so browsers can
+keep files for good and still switch to new data at once.
 
-At every point on the unified timeline each track's effective skill
-(`μ − zσ`) is z-scored against that track's current field, weighted by
-`(1/σ) · track_weight`, then averaged over the tracks the rider qualifies
-in. **GC is up-weighted** (default `1.75`) because holding form across a
-3-week tour is a stronger all-round signal than isolated stage wins.
+## Rules worth knowing
 
-Tweak in `export_for_web.py`:
+- **Ranked riders** raced in the discipline in the previous 365 days
+  (`ACTIVE_DAYS_FOR_NO1`) and have at least 2 races in it. All-time peaks are
+  not limited this way.
+- **Race weight** is the winner's PCS points divided by 80 (`K_ANCHOR`).
+- **Missing points:** PCS shows none when a winner was later disqualified. The
+  export then uses the nearest edition of the same race, or the median for that
+  kind of race.
+- **Team time trials** count in the overall rating but not in the time trial one.
+- **Races without results** are ignored.
 
-```python
-COMPOSITE_TRACKS  = ["cobbles", "punch", "mountain", "sprint", "GC"]
-COMPOSITE_WEIGHTS = {"cobbles":1.0,"punch":1.0,"mountain":1.0,"sprint":1.0,"GC":1.75}
-```
+| Setting | Value |
+|---|---:|
+| `MU_INIT`, `SIGMA_INIT` | 25, 25/3 |
+| `BETA` | 25/6 |
+| `TAU_BASE` | 25/1875 |
+| `TAU_PER_DAY` | 0.02 |
+| `WINDOW_SIZE` | 16 |
+| Display scale | 1500 + 60 × (μ − 25) |
 
-## Engine constants
+Chance that A finishes ahead of B: `Φ((μA − μB) / sqrt(2β² + σA² + σB²))`.
 
-| Parameter      | Value           |
-|----------------|----------------:|
-| `MU_INIT`      | 25.0            |
-| `SIGMA_INIT`   | 25/3            |
-| `BETA`         | 25/6            |
-| `TAU_BASE`     | 25/300          |
-| `TAU_PER_DAY`  | 0.02            |
-| `WINDOW_SIZE`  | 16              |
-| Display scale  | 1500 + 60·(μ−μ₀) |
+The cross-discipline composite score is still in the code
+(`compute_composite_history_both`) but is not used.
 
-## What the controls affect
+## Known limits
 
-- **Track tab + safe toggle** → *everything* (chart, Top 10, head-to-head,
-  #1 club, GOAT). The Top 10 now flips between μ and μ−2σ order.
-- **Timeline slider** → chart, snapshot Top 10, head-to-head only. The #1
-  club and GOAT always span the full period.
-- All charts use **linear interpolation** between points (no spline) so the
-  genuinely noisy trajectory isn't smoothed away.
-
-## Tweaking the dashboard
-
-- **Default chart riders**: `defaults` array in `init()` in `index.html`.
-- **GC weight / composite tracks**: constants above in `export_for_web.py`.
-- **Top-N / GOAT-N**: `top_n` / `goat_n` args in the export functions.
-- **Scrubber density**: `--downsample 5` (reigns/GOAT stay full-resolution).
-- **Colors / typography**: CSS variables at the top of `index.html`.
+- Results before 1990 usually list only the first 10 to 25 riders. Bad days are
+  missing, which flatters older ratings.
+- Riders are matched by name, so two riders with the same name share one career.
+- Half-stages (3a, 3b), common before 1990, are not in the data.

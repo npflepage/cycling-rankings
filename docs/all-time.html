@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All-time peaks and number ones | BT Cycling</title>
+<meta name="description" content="The highest ratings ever reached in professional cycling since 1946, and everyone who has been world number one.">
+<meta property="og:title" content="All-time peaks and number ones | BT Cycling">
+<meta property="og:description" content="The highest ratings ever reached in professional cycling since 1946, and everyone who has been world number one.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f4f6f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1012" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f5c842'/%3E%3Cpath d='M4 25 12 11l5 8 4-6 7 12z' fill='%2315191c'/%3E%3C/svg%3E">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="modulepreload" href="assets/common.js">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html">
+      <svg viewBox="0 0 30 22" aria-hidden="true"><path d="M0 22 10 4l6 10 5-7 9 15z" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/></svg>
+      BT Cycling</a>
+    <nav class="nav" aria-label="Main">
+      <a href="rankings.html">Rankings</a>
+      <a href="riders.html">Riders</a>
+      <a href="compare.html">Compare</a>
+      <a href="all-time.html" aria-current="page">All-time</a>
+      <a href="model.html">How it works</a>
+    </nav>
+    <button class="tool" id="find" type="button" aria-label="Find a rider">
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg>
+      <span class="label">Find a rider</span> <kbd>/</kbd></button>
+    <button class="tool" id="theme" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 1.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+  <div class="page-head">
+    <h1>All-time</h1>
+    <p class="lede">Who climbed highest, and who stayed at number one the longest.</p>
+  </div>
+  <section class="section tight stack">
+    <div class="chips" id="tracks" role="group" aria-label="Discipline"></div>
+    <div class="controls"><div class="seg" id="metric" role="group" aria-label="Rating method"></div></div>
+    <p class="notice">Take care when comparing eras. Results before 1990 usually list only the first 10 to 25 finishers, so bad days are missing and older ratings tend to run high.</p>
+    <div id="out" class="stack holder"></div>
+  </section>
+</div>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span id="asof"></span>
+    <span>Race results from ProCyclingStats and, since August 2026, <a href="https://en.wikipedia.org/wiki/2026_UCI_World_Tour">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Independent project, not affiliated.</span>
+  </div>
+</footer>
+<noscript><p class="wrap">This site needs JavaScript to load the ratings.</p></noscript>
+<script type="module">
+import { $, h, TRACKS, getHof, riderLink, trackChips, metricToggle, setQuery, num, fmtDate, isoToDay, dayToYear,
+         score, fail } from './assets/common.js';
+
+const q = new URLSearchParams(location.search);
+let track = TRACKS[q.get('d')] ? q.get('d') : 'ALL';
+let metric = q.get('m') === 'normal' ? 'normal' : 'safe';
+let call = 0;
+
+const span = days => days >= 730 ? `${(days / 365.25).toFixed(1)} years` : days === 1 ? '1 day' : `${num(days)} days`;
+
+function reigns(list) {
+  const by = new Map();
+  for (const r of list) {
+    const x = by.get(r.name) ?? { name: r.name, days: 0, spells: [] };
+    x.days += r.days; x.spells.push(r); by.set(r.name, x);
+  }
+  const top = [...by.values()].sort((a, b) => b.days - a.days).slice(0, 15);
+  const y = iso => dayToYear(isoToDay(iso));
+  const x0 = Math.floor(y(list[0].start)), x1 = y(list.at(-1).end), at = v => (v - x0) / (x1 - x0) * 100;
+  const ticks = [];
+  for (let t = Math.ceil(x0 / 20) * 20; t < x1; t += 20) if (at(t) < 97) ticks.push(h('span', { style: `left:${at(t)}%` }, String(t)));
+  return h('div', { class: 'panel stack' },
+    h('div', { class: 'row-head' }, h('h2', {}, 'Longest at number one'),
+      h('span', { class: 'muted' }, `${by.size} riders have held the top spot`)),
+    h('div', { class: 'lanes' },
+      top.flatMap(r => [riderLink(r.name),
+        h('div', { class: 'lane' }, r.spells.map(s => h('i', {
+          style: `left:${at(y(s.start))}%;width:${Math.max(0, at(y(s.end)) - at(y(s.start)))}%`,
+          title: `${r.name}: ${fmtDate(s.start)} to ${fmtDate(s.end)}, ${span(s.days)}` }))),
+        h('span', { class: 'num muted', style: 'text-align:right' }, span(r.days))]),
+      h('span'), h('div', { class: 'ticks', 'aria-hidden': 'true' }, ticks), h('span')));
+}
+
+function peaks(list) {
+  return h('div', { class: 'panel stack' }, h('h2', {}, 'Highest peaks'),
+    h('div', { class: 'scroll' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, h('span', { class: 'sr' }, 'Rank')), h('th', {}, 'Rider'), h('th', { class: 'r' }, 'Reached'),
+        h('th', { class: 'r hide-s' }, 'Races by then'), h('th', { class: 'r' }, metric === 'safe' ? 'Cautious rating' : 'Rating'))),
+      h('tbody', {}, list.map((r, i) => h('tr', { class: i ? null : 'first' },
+        h('td', { class: 'rank' }, h('span', {}, String(i + 1))), h('td', {}, riderLink(r.name)),
+        h('td', { class: 'r muted date' }, fmtDate(r.date)), h('td', { class: 'r muted hide-s' }, num(r.races)),
+        h('td', { class: 'r rating' }, num(score(r, metric)))))))));
+}
+
+async function open() {
+  const mine = ++call, out = $('#out');
+  out.classList.add('busy');
+  setQuery({ d: track, m: metric === 'normal' ? 'normal' : null });
+  try {
+    const hof = (await getHof(track))[metric];
+    if (mine !== call) return;
+    out.classList.remove('busy');
+    out.replaceChildren(peaks(hof.goat), reigns(hof.reigns));
+  } catch (err) { if (mine === call) fail(out, err); }
+}
+trackChips($('#tracks'), track, t => { track = t; open(); });
+metricToggle($('#metric'), metric, m => { metric = m; open(); });
+open();
+</script>
+</body>
+</html>

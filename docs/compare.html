@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare two riders | BT Cycling</title>
+<meta name="description" content="The chance that one rider finishes ahead of another, in every discipline and at any date since 1946.">
+<meta property="og:title" content="Compare two riders | BT Cycling">
+<meta property="og:description" content="The chance that one rider finishes ahead of another, in every discipline and at any date since 1946.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f4f6f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1012" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f5c842'/%3E%3Cpath d='M4 25 12 11l5 8 4-6 7 12z' fill='%2315191c'/%3E%3C/svg%3E">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="modulepreload" href="assets/common.js">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html">
+      <svg viewBox="0 0 30 22" aria-hidden="true"><path d="M0 22 10 4l6 10 5-7 9 15z" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/></svg>
+      BT Cycling</a>
+    <nav class="nav" aria-label="Main">
+      <a href="rankings.html">Rankings</a>
+      <a href="riders.html">Riders</a>
+      <a href="compare.html" aria-current="page">Compare</a>
+      <a href="all-time.html">All-time</a>
+      <a href="model.html">How it works</a>
+    </nav>
+    <button class="tool" id="find" type="button" aria-label="Find a rider">
+      <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4.5 4.5"/></svg>
+      <span class="label">Find a rider</span> <kbd>/</kbd></button>
+    <button class="tool" id="theme" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 1.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+  <div class="page-head">
+    <h1>Who finishes ahead?</h1>
+    <p class="lede">Pick two riders and a date. The model gives the chance that one beats the other in each discipline.</p>
+  </div>
+  <section class="section tight stack">
+    <div class="panel stack">
+      <div class="duo">
+        <div><label for="a">First rider</label><div class="combo"><input class="field" id="a" type="search"></div></div>
+        <div><label for="b">Second rider</label><div class="combo"><input class="field" id="b" type="search"></div></div>
+      </div>
+      <div class="controls">
+        <label>On <input type="date" id="date"></label>
+        <button class="btn quiet" type="button" id="swap">Swap riders</button>
+        <a class="btn quiet" id="chart" href="riders.html">Chart both careers</a>
+      </div>
+    </div>
+    <div id="out" class="stack holder" aria-live="polite"></div>
+    <p class="small muted" style="max-width:75ch">These are chances for a duel between two riders, not for winning the race. Team roles, form on the day and the exact course are not included. Riders from different eras never met, so read those results as a comparison of how far each stood above their own rivals.</p>
+  </section>
+</div>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span id="asof"></span>
+    <span>Race results from ProCyclingStats and, since August 2026, <a href="https://en.wikipedia.org/wiki/2026_UCI_World_Tour">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). Independent project, not affiliated.</span>
+  </div>
+</footer>
+<noscript><p class="wrap">This site needs JavaScript to load the ratings.</p></noscript>
+<script type="module">
+import { $, h, TRACKS, getHome, getHistory, riderSearch, riderLink, riderUrl, ratingOn, winChance, pct, num,
+         fmtDate, isoToDay, dayToIso, setQuery, fail } from './assets/common.js';
+
+const q = new URLSearchParams(location.search);
+const pick = { a: q.get('a'), b: q.get('b') };
+let home, date, call = 0;
+
+async function draw() {
+  const mine = ++call, out = $('#out');
+  $('#a').value = pick.a; $('#b').value = pick.b; $('#date').value = date;
+  $('#chart').href = riderUrl(pick.a, pick.b);
+  setQuery({ a: pick.a, b: pick.b, t: date === home.last_race_date ? null : date });
+  out.classList.add('busy');
+  let A, B;
+  try { [A, B] = await Promise.all([getHistory(pick.a), getHistory(pick.b)]); }
+  catch (err) { if (mine === call) fail(out, err); return; }
+  if (mine !== call) return;
+  out.classList.remove('busy');
+  const missing = !A ? pick.a : !B ? pick.b : null;
+  if (missing) return out.replaceChildren(h('p', { class: 'notice' }, `No rider called “${missing}” was found. Search by surname.`));
+  if (A.name === B.name) return out.replaceChildren(h('p', { class: 'notice' }, 'Pick two different riders.'));
+
+  const day = isoToDay(date);
+  const rows = Object.keys(TRACKS).map(t => {
+    const a = ratingOn(A.tracks[t], day), b = ratingOn(B.tracks[t], day);
+    return { t, a, b, p: a && b ? winChance(a, b, home.params.beta_points) : null };
+  });
+  const top = rows[0];
+  const late = [A, B].filter((r, i) => !(i ? top.b : top.a));
+  if (late.length) {
+    return out.replaceChildren(h('p', { class: 'notice' },
+      late.map(r => `${r.name} had no results yet on ${fmtDate(date)} (first one: ${fmtDate(dayToIso(r.tracks.ALL.d[0]))}).`).join(' ') + ' Pick a later date.'));
+  }
+  const side = (r, x, p, color) => h('div', {}, h('div', { class: 'pct' }, pct(p)),
+    h('span', { class: 'key', style: `background:${color}` }), riderLink(r.name),
+    h('div', { class: 'small muted' }, `Rated ${num(x.e)} ± ${num(x.s)}`), h('div', { class: 'small muted' }, `Last race ${fmtDate(dayToIso(x.day))}`));
+  out.replaceChildren(
+    h('div', { class: 'panel stack' }, h('h2', {}, 'Any race'),
+      h('div', { class: 'versus' }, h('div', { class: 'names' }, side(A, top.a, top.p, 'var(--s1)'), side(B, top.b, 1 - top.p, 'var(--s2)')),
+        h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${top.p * 100}%` }), h('i')))),
+    h('div', { class: 'panel stack' }, h('h2', {}, 'By discipline'),
+      h('div', { class: 'scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Discipline'), h('th', { class: 'r' }, A.name), h('th', { class: 'hide-s', style: 'width:40%' }, h('span', { class: 'sr' }, 'Share')), h('th', { class: 'r' }, B.name))),
+        h('tbody', {}, rows.slice(1).map(({ t, a, b, p }) => p == null
+          ? h('tr', {}, h('td', {}, TRACKS[t][0]), h('td', { class: 'muted small', colspan: 3 },
+              `No results yet for ${[!a && A.name, !b && B.name].filter(Boolean).join(' or ')}`))
+          : h('tr', {}, h('td', {}, TRACKS[t][0]), h('td', { class: 'r rating' }, pct(p)),
+              h('td', { class: 'hide-s' }, h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${p * 100}%` }), h('i'))),
+              h('td', { class: 'r rating' }, pct(1 - p)))))))));
+}
+
+for (const k of ['a', 'b']) {
+  const input = $('#' + k);
+  riderSearch(input, name => { pick[k] = name; draw(); });
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('blur', () => { input.value = pick[k] ?? ''; });
+}
+$('#swap').addEventListener('click', () => { [pick.a, pick.b] = [pick.b, pick.a]; draw(); });
+$('#date').addEventListener('change', e => { if (e.target.value && e.target.validity.valid) { date = e.target.value; draw(); } });
+
+try {
+  home = await getHome();
+  const [first, second] = home.current.ALL.top.map(r => r.name);
+  pick.a ??= pick.b === first ? second : first;
+  pick.b ??= pick.a === second ? first : second;
+  $('#date').min = home.first_race_date; $('#date').max = home.last_race_date;
+  const t = q.get('t');
+  date = /^\d{4}-\d\d-\d\d$/.test(t) && t >= home.first_race_date && t <= home.last_race_date ? t : home.last_race_date;
+  draw();
+} catch (err) { fail($('#out'), err); }
+</script>
+</body>
+</html>
