@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bring one season up to date: download new results, merge them into data/
-# without duplicates, then run the checks. Publishing is a separate step
+# without duplicates, match rider names, then run the checks. Publishing is a separate step
 # (scripts/deploy.sh).
 #
 #   ./scripts/update.sh          # current year
@@ -17,6 +17,9 @@ echo "==> Downloading new $YEAR results ..."
 cd "$ROOT_DIR"
 echo "==> Merging into data/$YEAR.json ..."
 uv run python scripts/merge_results.py "$SCRAPER_DIR/$YEAR.json" "data/$YEAR.json"
+
+echo "==> Matching rider names (about 80 seconds) ..."
+"$SCRAPER_DIR/.venv/bin/python" scripts/rider_names.py "$SCRAPER_DIR/pcs_cache"
 
 echo "==> Checking ..."
 uv run python -m unittest discover -s tests -q

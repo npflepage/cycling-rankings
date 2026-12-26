@@ -489,6 +489,42 @@ def compute_composite_history_both(engine_mt, tracks=COMPOSITE_TRACKS,
 # ════════════════════════════════════════════════════════════════════════════
 # Data loading
 # ════════════════════════════════════════════════════════════════════════════
+RIDER_NAMES = Path(__file__).with_name("rider_names.json")
+
+
+def apply_rider_names(races, names):
+    """Give every rider one name, and riders who share a name one each.
+
+    `names` comes from scripts/rider_names.py. Results are looked up by race
+    first, then by season, then by spelling. A result set to null there belongs
+    to nobody we know and is left out. Returns the names that were guessed from
+    the closest season, because the file does not cover the race yet.
+    """
+    renamed, by_year, by_result = names["renamed"], names["by_year"], names["by_result"]
+    guessed = set()
+    for race in races:
+        year = int(race["date"][:4])
+        rows = by_result.get(f"{race['date']} {race['id']}", {})
+        out  = []
+        for rank, name in race["results"]:
+            if name in by_year:
+                seasons = by_year[name]
+                if str(rank) in rows:
+                    name = rows[str(rank)]
+                elif seasons:
+                    near = {r: min(abs(year - y) for y in ys) for r, ys in seasons.items()}
+                    best = min(near, key=near.get)
+                    if near[best]:
+                        guessed.add((name, year, best))
+                    name = best
+            else:
+                name = renamed.get(name, name)
+            if name is not None:
+                out.append([rank, name])
+        race["results"] = out
+    return sorted(guessed)
+
+
 def load_all_races(data_dir: Path) -> list[dict]:
     races = []
     for f in sorted(data_dir.glob("*.json")):
@@ -497,6 +533,8 @@ def load_all_races(data_dir: Path) -> list[dict]:
         races.extend(data.get("races", []))
     races = [r for r in races if r.get("date") and r.get("results")]
     races.sort(key=lambda r: r["date"])
+    if RIDER_NAMES.exists():
+        apply_rider_names(races, json.loads(RIDER_NAMES.read_text(encoding="utf-8")))
     fill_missing_points(races)
     for i, race in enumerate(races):
         race["idx"] = i

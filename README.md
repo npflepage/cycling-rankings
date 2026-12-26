@@ -29,12 +29,20 @@ Wikipedia can fill the gap: it has an open licence and an official API.
 ```bash
 uv run python scripts/import_wikipedia.py scripts/wikipedia_2026.json --out /tmp/wiki.json
 uv run python scripts/merge_results.py /tmp/wiki.json data/2026.json
+../PCS_scraper/.venv/bin/python scripts/rider_names.py ../PCS_scraper/pcs_cache
 ```
 
 It mostly lists the top 10 only, so those races are marked `"partial": true` and
 link their source page. Full results merged later replace them. All races after
 26 July 2026 were added this way. Wikipedia text is CC BY-SA 4.0: keep the
 credit in the site footer.
+
+`model/rider_names.json` says who is who: which spellings are the same rider, and
+which names are shared by several. `scripts/rider_names.py` builds it from the
+personal page each rider links to on the pages saved by the scraper. It never
+joins names just because they look alike. If it cannot tell which rider a new
+result belongs to, it stops and lists it: settle it in `BY_HAND`. `data/` keeps the names as downloaded,
+and the export applies the file.
 
 `deploy.sh` uploads the data to Cloudflare R2. It needs `.env.r2`: copy
 `.env.r2.template` and fill it in. The pages in `docs/` go live when they are
@@ -45,7 +53,8 @@ pushed to `main`. When both changed, deploy the data first.
 ```
 data/<year>.json            race results, one file per season
 model/export_for_web.py     rates every race and writes the site's data
-scripts/                    update.sh, merge_results.py, import_wikipedia.py, deploy.sh
+model/rider_names.json      who is who, built by scripts/rider_names.py
+scripts/                    update.sh, merge_results.py, import_wikipedia.py, rider_names.py, deploy.sh
 tests/                      checks on the model, the merge and the data files
 docs/                       the website, no build step
   index.html                landing page
